@@ -11,11 +11,9 @@ import WatchDetailPage from './pages/WatchDetailPage';
 import TransactionsPage from './pages/TransactionsPage';
 import AboutPage from './pages/AboutPage';
 import AdminLoginPage from './pages/AdminLoginPage';
+import PortalEntryPage from './pages/PortalEntryPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminWatchFormPage from './pages/AdminWatchFormPage';
-
-// Secret custom URL route for brand owner access only - STRICTLY ONLY THIS LINK
-export const OWNER_SECRET_PATH = '/watchlab-portal-bea-cebu-access-x99';
 
 // Protected Route Guard for Admin pages
 function ProtectedAdminRoute({ children }) {
@@ -72,8 +70,9 @@ export default function App() {
             <Route path="/watch/:id" element={<WatchDetailPage />} />
             <Route path="/about" element={<AboutPage />} />
 
-            {/* Secret Admin Login Route - STRICTLY ONLY accessible via secret link */}
-            <Route path={OWNER_SECRET_PATH} element={<AdminLoginPage />} />
+            {/* Secret entry link (key verified server-side; immediately replaced with /portal in URL bar) */}
+            <Route path="/access/:key" element={<PortalEntryPage />} />
+            <Route path="/portal" element={<AdminLoginPage />} />
 
             {/* Block generic /admin, /admin/login, /admin-login (redirects to Home Page) */}
             <Route path="/admin/login" element={<Navigate to="/" replace />} />

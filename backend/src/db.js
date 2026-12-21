@@ -8,51 +8,69 @@ const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'watchlab.json'
 // In-memory cache
 let memoryDb = null;
 
-let seedData = null;
-try {
-  seedData = require('../watchlab.json');
-} catch (e) {
-  seedData = null;
-}
+function buildInitialAdminFromEnv() {
+  const email = (process.env.ADMIN_EMAIL || 'admin@watchlabcebu.com').trim();
+  const envHash = (process.env.ADMIN_PASSWORD_HASH || '').trim();
+  const envPassword = process.env.ADMIN_PASSWORD || '';
 
-function getDefaultAdminHash() {
-  const salt = bcrypt.genSaltSync(10);
-  return bcrypt.hashSync('WatchLabCebuest.2025!', salt);
+  if (envHash) {
+    return [{
+      id: 1,
+      email,
+      password_hash: envHash,
+      created_at: new Date().toISOString()
+    }];
+  }
+
+  if (typeof envPassword === 'string' && envPassword.length >= 12) {
+    const salt = bcrypt.genSaltSync(12);
+    return [{
+      id: 1,
+      email,
+      password_hash: bcrypt.hashSync(envPassword, salt),
+      created_at: new Date().toISOString()
+    }];
+  }
+
+  console.warn(
+    '[WatchLab Security] No existing database or ADMIN_PASSWORD/ADMIN_PASSWORD_HASH found. ' +
+    'Starting with zero admin accounts (no insecure default password will be created).'
+  );
+  return [];
 }
 
 function getInitialState() {
-  if (seedData && Array.isArray(seedData.admins) && seedData.admins.length > 0) {
-    return {
-      admins: seedData.admins,
-      watches: Array.isArray(seedData.watches) ? seedData.watches : [],
-      settings: seedData.settings || {
-        google_sheets: {
-          webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || 'https://script.google.com/macros/s/AKfycbyXdt8GP2HZ0KAaPLfVDaQD1YiPym949VTCyTmTVqbVOXy8d40tsaw6rGbp2ylnDdjnAg/exec',
-          auto_sync: true,
-          last_synced: null
-        }
-      }
-    };
-  }
-
   return {
-    admins: [
-      {
-        id: 1,
-        email: 'admin@watchlabcebu.com',
-        password_hash: getDefaultAdminHash(),
-        created_at: new Date().toISOString()
-      }
-    ],
+    admins: buildInitialAdminFromEnv(),
     watches: [],
+    transactions: [],
+    revoked_tokens: [],
     settings: {
       google_sheets: {
-        webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || 'https://script.google.com/macros/s/AKfycbyXdt8GP2HZ0KAaPLfVDaQD1YiPym949VTCyTmTVqbVOXy8d40tsaw6rGbp2ylnDdjnAg/exec',
-        auto_sync: true,
+        webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '',
+        auto_sync: Boolean(process.env.GOOGLE_SHEET_WEBHOOK_URL),
         last_synced: null
       }
     }
   };
+}
+
+function normalizeDbShape(data) {
+  if (!data || typeof data !== 'object') return getInitialState();
+  if (!Array.isArray(data.admins)) data.admins = [];
+  if (!Array.isArray(data.watches)) data.watches = [];
+  if (!Array.isArray(data.transactions)) data.transactions = [];
+  if (!Array.isArray(data.revoked_tokens)) data.revoked_tokens = [];
+  if (!data.settings || typeof data.settings !== 'object') {
+    data.settings = {
+      google_sheets: {
+        webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '',
+        auto_sync: Boolean(process.env.GOOGLE_SHEET_WEBHOOK_URL),
+        last_synced: null
+      }
+    };
+  }
+  return data;
 }
 
 function loadDatabase() {
@@ -63,25 +81,18 @@ function loadDatabase() {
   try {
     if (fs.existsSync(dbPath)) {
       const raw = fs.readFileSync(dbPath, 'utf8');
-      memoryDb = JSON.parse(raw);
-      if (memoryDb && Array.isArray(memoryDb.admins)) {
-        if (!Array.isArray(memoryDb.watches)) memoryDb.watches = [];
-        return memoryDb;
-      }
+      memoryDb = normalizeDbShape(JSON.parse(raw));
+      return memoryDb;
     }
-    // Check seed JSON file if database file does not exist yet
     const seedPath = path.join(__dirname, '..', 'watchlab.json');
-    if (fs.existsSync(seedPath)) {
+    if (seedPath !== dbPath && fs.existsSync(seedPath)) {
       const raw = fs.readFileSync(seedPath, 'utf8');
-      memoryDb = JSON.parse(raw);
-      if (memoryDb && Array.isArray(memoryDb.admins)) {
-        if (!Array.isArray(memoryDb.watches)) memoryDb.watches = [];
-        saveDatabase(memoryDb);
-        return memoryDb;
-      }
+      memoryDb = normalizeDbShape(JSON.parse(raw));
+      saveDatabase(memoryDb);
+      return memoryDb;
     }
   } catch (err) {
-    console.error('File read failed, using memory DB:', err.message);
+    console.error('Database file read failed, using in-memory state:', err.message);
   }
 
   memoryDb = getInitialState();
@@ -90,70 +101,95 @@ function loadDatabase() {
 }
 
 function saveDatabase(data) {
-  memoryDb = data;
+  memoryDb = normalizeDbShape(data);
   try {
     const parentDir = path.dirname(dbPath);
     if (!fs.existsSync(parentDir)) {
       fs.mkdirSync(parentDir, { recursive: true });
     }
-    fs.writeFileSync(dbPath, JSON.stringify(data, null, 2), 'utf8');
+    // Atomic write to prevent corruption on concurrent requests or abrupt restarts
+    const tmpPath = `${dbPath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(memoryDb, null, 2), 'utf8');
+    fs.renameSync(tmpPath, dbPath);
   } catch (err) {
     console.warn('Filesystem write error, maintaining state in memory:', err.message);
   }
 }
 
-// In-memory caching for ultra-fast live responses
-let lastWatchesFetchTime = 0;
-let lastTxFetchTime = 0;
-const CACHE_TTL_MS = 5000; // 5 seconds cache TTL for live cloud sync
-
-function invalidateCache() {
-  lastWatchesFetchTime = 0;
-  lastTxFetchTime = 0;
+function pruneRevokedTokens(db) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  db.revoked_tokens = db.revoked_tokens.filter(
+    (entry) => entry && typeof entry.jti === 'string' && typeof entry.exp === 'number' && entry.exp > nowSec
+  );
 }
 
-// Database Operations Wrapper
 const dbOps = {
   loadDatabase,
   saveDatabase,
-  invalidateCache,
-  // Admins
-  getAdminByEmail: (email) => {
+
+  // Token revocation (persisted for real logout across restarts)
+  revokeToken: (jti, exp) => {
+    if (typeof jti !== 'string' || !jti) return;
     const db = loadDatabase();
-    const admins = (db && Array.isArray(db.admins)) ? db.admins : [];
-    return admins.find(a => a && a.email && a.email.toLowerCase() === email.toLowerCase());
+    pruneRevokedTokens(db);
+    if (!db.revoked_tokens.some((e) => e.jti === jti)) {
+      const expSec = typeof exp === 'number' && Number.isFinite(exp)
+        ? exp
+        : Math.floor(Date.now() / 1000) + 12 * 3600;
+      db.revoked_tokens.push({ jti, exp: expSec });
+      saveDatabase(db);
+    }
   },
-  getAdminById: (id) => {
+  isTokenRevoked: (jti) => {
+    if (typeof jti !== 'string' || !jti) return true;
     const db = loadDatabase();
-    const admins = (db && Array.isArray(db.admins)) ? db.admins : [];
-    return admins.find(a => a && a.id === Number(id));
+    pruneRevokedTokens(db);
+    return db.revoked_tokens.some((e) => e.jti === jti);
   },
 
-  // Watches list from Railway database
+  // Admins
+  getAdminByEmail: (email) => {
+    if (typeof email !== 'string' || !email.trim()) return undefined;
+    const target = email.trim().toLowerCase();
+    const db = loadDatabase();
+    return db.admins.find(
+      (a) => a && typeof a.email === 'string' && a.email.toLowerCase() === target
+    );
+  },
+  getAdminById: (id) => {
+    const targetId = Number(id);
+    if (!Number.isFinite(targetId)) return undefined;
+    const db = loadDatabase();
+    return db.admins.find((a) => a && Number(a.id) === targetId);
+  },
+
+  // Watches
   getRawWatchesList: async () => {
     const db = loadDatabase();
-    return (db && Array.isArray(db.watches)) ? db.watches : [];
+    return db.watches;
   },
 
   getAllWatches: async ({ brand, condition, search } = {}) => {
     const watches = await dbOps.getRawWatchesList();
-    let result = Array.isArray(watches) ? [...watches] : [];
+    let result = [...watches];
 
-    if (brand && brand !== 'All') {
-      result = result.filter(w => w && w.brand && w.brand.toLowerCase() === brand.toLowerCase());
+    if (typeof brand === 'string' && brand.trim() && brand !== 'All') {
+      const b = brand.trim().toLowerCase().slice(0, 100);
+      result = result.filter((w) => w && typeof w.brand === 'string' && w.brand.toLowerCase() === b);
     }
 
-    if (condition && condition !== 'All') {
-      result = result.filter(w => w && w.condition === condition);
+    if (typeof condition === 'string' && condition.trim() && condition !== 'All') {
+      const c = condition.trim();
+      result = result.filter((w) => w && w.condition === c);
     }
 
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter(w =>
+    if (typeof search === 'string' && search.trim()) {
+      const q = search.trim().toLowerCase().slice(0, 100);
+      result = result.filter((w) =>
         w && (
-          (w.name && w.name.toLowerCase().includes(q)) ||
-          (w.brand && w.brand.toLowerCase().includes(q)) ||
-          (w.description && w.description.toLowerCase().includes(q))
+          (typeof w.name === 'string' && w.name.toLowerCase().includes(q)) ||
+          (typeof w.brand === 'string' && w.brand.toLowerCase().includes(q)) ||
+          (typeof w.description === 'string' && w.description.toLowerCase().includes(q))
         )
       );
     }
@@ -163,22 +199,25 @@ const dbOps = {
   },
 
   getNewArrivals: async (limit = 4) => {
+    const safeLimit = Number.isInteger(Number(limit))
+      ? Math.min(50, Math.max(1, Number(limit)))
+      : 4;
     const watches = await dbOps.getRawWatchesList();
-    const list = Array.isArray(watches) ? [...watches] : [];
-    return list
+    return [...watches]
       .sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0))
-      .slice(0, limit);
+      .slice(0, safeLimit);
   },
 
   getWatchById: async (id) => {
     const watches = await dbOps.getRawWatchesList();
     const targetId = Number(id);
-    return watches.find(w => Number(w.id) === targetId || String(w.id).trim() === String(id).trim());
+    const targetStr = String(id).trim();
+    return watches.find((w) => w && (Number(w.id) === targetId || String(w.id).trim() === targetStr));
   },
 
   getUniqueBrands: async () => {
     const watches = await dbOps.getRawWatchesList();
-    const brandsSet = new Set(watches.map(w => w.brand).filter(Boolean));
+    const brandsSet = new Set(watches.map((w) => w?.brand).filter(Boolean));
     return Array.from(brandsSet).sort();
   },
 
@@ -200,23 +239,20 @@ const dbOps = {
       description: watchData.description,
       image_url: imagesArray[0] || watchData.image_url || '',
       images: imagesArray,
-      is_featured: watchData.is_featured ? true : false,
+      is_featured: Boolean(watchData.is_featured),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
-    if (watchData.is_featured) {
-      newWatch.is_featured = true;
-    }
     db.watches.unshift(newWatch);
     saveDatabase(db);
-    lastWatchesFetchTime = Date.now();
     return newWatch;
   },
 
   updateWatch: (id, watchData) => {
     const db = loadDatabase();
     const targetId = Number(id);
-    const index = db.watches.findIndex(w => Number(w.id) === targetId || String(w.id).trim() === String(id).trim());
+    const targetStr = String(id).trim();
+    const index = db.watches.findIndex((w) => w && (Number(w.id) === targetId || String(w.id).trim() === targetStr));
     if (index === -1) return null;
 
     const existing = db.watches[index];
@@ -235,53 +271,45 @@ const dbOps = {
       description: watchData.description !== undefined ? watchData.description : existing.description,
       images: newImages,
       image_url: newImages[0] || (watchData.image_url !== undefined ? watchData.image_url : existing.image_url),
-      is_featured: watchData.is_featured !== undefined ? !!watchData.is_featured : (existing.is_featured || false),
+      is_featured: watchData.is_featured !== undefined ? Boolean(watchData.is_featured) : Boolean(existing.is_featured),
       updated_at: new Date().toISOString()
     };
 
     db.watches[index] = updatedWatch;
     saveDatabase(db);
-    lastWatchesFetchTime = Date.now();
     return updatedWatch;
   },
 
   deleteWatch: (id) => {
     const db = loadDatabase();
     const targetId = Number(id);
-    const targetIdStr = String(id).trim();
+    const targetStr = String(id).trim();
+    const index = db.watches.findIndex((w) => w && (Number(w.id) === targetId || String(w.id).trim() === targetStr));
+    if (index === -1) return null;
 
-    const index = db.watches.findIndex(w => Number(w.id) === targetId || String(w.id).trim() === targetIdStr);
-    let removed = null;
-    if (index !== -1) {
-      removed = db.watches.splice(index, 1)[0];
-    }
+    const removed = db.watches.splice(index, 1)[0];
     saveDatabase(db);
-    lastWatchesFetchTime = 0; // Invalidate cache so live query fetches clean Google Sheet
-    return removed || { id: targetId };
+    return removed;
   },
 
   getInventoryStats: async () => {
     const watches = await dbOps.getRawWatchesList();
     const totalWatches = watches.length;
-    const availableStock = watches.reduce((sum, w) => sum + (w.stock > 0 ? Number(w.stock) : 0), 0);
-    const soldOutCount = watches.filter(w => Number(w.stock) === 0).length;
-    const totalValue = watches.reduce((sum, w) => sum + (Number(w.price || 0) * Number(w.stock || 0)), 0);
+    const availableStock = watches.reduce((sum, w) => sum + (Number(w?.stock) > 0 ? Number(w.stock) : 0), 0);
+    const soldOutCount = watches.filter((w) => Number(w?.stock) === 0).length;
+    const totalValue = watches.reduce((sum, w) => sum + (Number(w?.price || 0) * Number(w?.stock || 0)), 0);
 
-    return {
-      totalWatches,
-      availableStock,
-      soldOutCount,
-      totalValue
-    };
+    return { totalWatches, availableStock, soldOutCount, totalValue };
   },
 
   getGoogleSheetsConfig: () => {
     const db = loadDatabase();
-    if (!db.settings) {
-      db.settings = { google_sheets: { webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '', auto_sync: true, last_synced: null } };
-      saveDatabase(db);
-    } else if (!db.settings.google_sheets) {
-      db.settings.google_sheets = { webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '', auto_sync: true, last_synced: null };
+    if (!db.settings.google_sheets) {
+      db.settings.google_sheets = {
+        webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '',
+        auto_sync: Boolean(process.env.GOOGLE_SHEET_WEBHOOK_URL),
+        last_synced: null
+      };
       saveDatabase(db);
     }
     return db.settings.google_sheets;
@@ -289,71 +317,68 @@ const dbOps = {
 
   updateGoogleSheetsConfig: (newConfig) => {
     const db = loadDatabase();
-    if (!db.settings) db.settings = {};
-    const existing = db.settings.google_sheets || { webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '', auto_sync: true, last_synced: null };
-    
+    const existing = db.settings.google_sheets || {
+      webhook_url: process.env.GOOGLE_SHEET_WEBHOOK_URL || '',
+      auto_sync: Boolean(process.env.GOOGLE_SHEET_WEBHOOK_URL),
+      last_synced: null
+    };
     db.settings.google_sheets = {
       ...existing,
-      ...newConfig
+      webhook_url: typeof newConfig.webhook_url === 'string' ? newConfig.webhook_url : existing.webhook_url,
+      auto_sync: typeof newConfig.auto_sync === 'boolean' ? newConfig.auto_sync : existing.auto_sync,
+      last_synced: newConfig.last_synced !== undefined ? newConfig.last_synced : existing.last_synced
     };
     saveDatabase(db);
     return db.settings.google_sheets;
   },
 
-  // Transactions CRUD Operations
+  // Transactions CRUD
   getAllTransactions: async () => {
     const db = loadDatabase();
-    const list = (db && Array.isArray(db.transactions)) ? db.transactions : [];
-    // Only return valid transactions with non-empty title and photo
-    return list.filter(t => t && t.title && (t.image_url || t.image));
+    return db.transactions.filter((t) => t && t.title && (t.image_url || t.image));
   },
 
   getTransactionById: async (id) => {
     const transactions = await dbOps.getAllTransactions();
     const targetId = Number(id);
-    return transactions.find(t => Number(t.id) === targetId || String(t.id).trim() === String(id).trim());
+    const targetStr = String(id).trim();
+    return transactions.find((t) => Number(t.id) === targetId || String(t.id).trim() === targetStr);
   },
 
   createTransaction: (data) => {
     const db = loadDatabase();
-    if (!db.transactions || !Array.isArray(db.transactions)) {
-      db.transactions = [];
-    }
-
     const maxId = db.transactions.reduce((max, t) => Math.max(max, Number(t.id) || 0), 0);
     const newTx = {
       id: maxId + 1,
       title: data.title,
       subtitle: data.subtitle,
       location: data.location || 'Cebu',
-      category: data.category || 'Handover',
+      category: data.category || 'Meetups',
       badge: data.badge || 'Handover',
       note: data.note || '',
       image_url: data.image_url,
-      is_featured: data.is_featured !== undefined ? !!data.is_featured : true,
+      is_featured: data.is_featured !== undefined ? Boolean(data.is_featured) : true,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
-
     db.transactions.unshift(newTx);
     saveDatabase(db);
-    lastTxFetchTime = Date.now();
     return newTx;
   },
 
   updateTransaction: (id, updates) => {
     const db = loadDatabase();
-    if (!db.transactions) db.transactions = [];
-
     const targetId = Number(id);
-    const index = db.transactions.findIndex(t => Number(t.id) === targetId || String(t.id).trim() === String(id).trim());
+    const targetStr = String(id).trim();
+    const index = db.transactions.findIndex((t) => t && (Number(t.id) === targetId || String(t.id).trim() === targetStr));
     if (index === -1) return null;
 
     const existing = db.transactions[index];
+    const allowedKeys = ['title', 'subtitle', 'location', 'category', 'badge', 'note', 'image_url', 'is_featured'];
     const cleanedUpdates = {};
-    for (const [key, val] of Object.entries(updates)) {
-      if (val !== undefined) {
-        cleanedUpdates[key] = val;
+    for (const key of allowedKeys) {
+      if (updates[key] !== undefined) {
+        cleanedUpdates[key] = updates[key];
       }
     }
 
@@ -361,33 +386,27 @@ const dbOps = {
       ...existing,
       ...cleanedUpdates,
       id: existing.id,
-      is_featured: cleanedUpdates.is_featured !== undefined 
-        ? !!cleanedUpdates.is_featured 
+      is_featured: cleanedUpdates.is_featured !== undefined
+        ? Boolean(cleanedUpdates.is_featured)
         : (existing.is_featured !== undefined ? existing.is_featured : true),
       updated_at: new Date().toISOString()
     };
 
     db.transactions[index] = updated;
     saveDatabase(db);
-    lastTxFetchTime = Date.now();
     return updated;
   },
 
   deleteTransaction: (id) => {
     const db = loadDatabase();
-    if (!db.transactions) db.transactions = [];
-
     const targetId = Number(id);
-    const targetIdStr = String(id).trim();
+    const targetStr = String(id).trim();
+    const index = db.transactions.findIndex((t) => t && (Number(t.id) === targetId || String(t.id).trim() === targetStr));
+    if (index === -1) return null;
 
-    const index = db.transactions.findIndex(t => Number(t.id) === targetId || String(t.id).trim() === targetIdStr);
-    let removed = null;
-    if (index !== -1) {
-      removed = db.transactions.splice(index, 1)[0];
-    }
+    const removed = db.transactions.splice(index, 1)[0];
     saveDatabase(db);
-    lastTxFetchTime = 0; // Invalidate cache
-    return removed || { id: targetId };
+    return removed;
   }
 };
 

@@ -1,9 +1,10 @@
-const DEFAULT_RAILWAY_URL = 'https://watchlabcebu-production.up.railway.app';
+// Default to same-origin /api so requests flow through Vercel/Cloudflare proxy
+// instead of exposing the origin backend URL directly in client bundles.
 const ENV_URL = import.meta.env.VITE_API_URL;
-const RAW_API_URL = (ENV_URL && ENV_URL.trim() !== '') ? ENV_URL.trim() : DEFAULT_RAILWAY_URL;
-const API_BASE = `${RAW_API_URL.replace(/\/+$/, '')}/api`;
+const RAW_API_URL = (ENV_URL && ENV_URL.trim() !== '') ? ENV_URL.trim() : '';
+const API_BASE = RAW_API_URL ? `${RAW_API_URL.replace(/\/+$/, '')}/api` : '/api';
 
-// In-Memory API Cache & Inflight Request Deduplication for Ultra-Fast Loads
+// In-Memory API Cache & Inflight Request Deduplication for Fast Loads
 const apiCache = {
   watches: null,
   watchesTime: 0,
@@ -25,9 +26,19 @@ export function clearApiCache() {
   apiCache.transactionsTime = 0;
 }
 
-function getAuthHeaders() {
-  const token = sessionStorage.getItem('watchlab_token') || localStorage.getItem('watchlab_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function getBaseHeaders(extra = {}) {
+  return {
+    'X-Requested-With': 'WatchLab',
+    ...extra
+  };
+}
+
+function apiFetch(url, options = {}) {
+  return fetch(url, {
+    credentials: 'include',
+    ...options,
+    headers: getBaseHeaders(options.headers || {})
+  });
 }
 
 async function parseJsonResponse(res, fallbackErrorMsg = 'Request failed.') {
@@ -42,7 +53,7 @@ async function parseJsonResponse(res, fallbackErrorMsg = 'Request failed.') {
       throw new Error('Uploaded image or payload size is too large (413 Payload Too Large). Please upload a smaller image.');
     }
     if (res.status === 405 || res.status === 404) {
-      throw new Error(`API Connection Error (${res.status}). Please set VITE_API_URL in Vercel Environment Variables to your Railway backend URL.`);
+      throw new Error(`API Connection Error (${res.status}). Please verify your /api proxy configuration.`);
     }
     throw new Error(`API Connection Error (${res.status}). Please verify API deployment.`);
   }
@@ -74,7 +85,6 @@ export async function fetchWatches(params = {}) {
     !params.search
   );
 
-  // Return cached result if fresh
   if (isDefaultQuery && apiCache.watches && (Date.now() - apiCache.watchesTime < CACHE_TTL)) {
     return apiCache.watches;
   }
@@ -87,7 +97,7 @@ export async function fetchWatches(params = {}) {
   const cacheKey = `watches_${query.toString()}`;
 
   const data = await dedupedFetch(cacheKey, async () => {
-    const res = await fetch(`${API_BASE}/watches?${query.toString()}`);
+    const res = await apiFetch(`${API_BASE}/watches?${query.toString()}`);
     return await parseJsonResponse(res, 'Failed to fetch watches catalog.');
   });
 
@@ -102,7 +112,7 @@ export async function fetchWatches(params = {}) {
 export async function fetchNewArrivals(limit = 4) {
   const cacheKey = `new_arrivals_${limit}`;
   return await dedupedFetch(cacheKey, async () => {
-    const res = await fetch(`${API_BASE}/watches/new-arrivals?limit=${limit}`);
+    const res = await apiFetch(`${API_BASE}/watches/new-arrivals?limit=${limit}`);
     return await parseJsonResponse(res, 'Failed to fetch new arrivals.');
   });
 }
@@ -113,7 +123,7 @@ export async function fetchBrands() {
   }
 
   const data = await dedupedFetch('brands', async () => {
-    const res = await fetch(`${API_BASE}/watches/brands`);
+    const res = await apiFetch(`${API_BASE}/watches/brands`);
     return await parseJsonResponse(res, 'Failed to fetch watch brands.');
   });
 
@@ -128,56 +138,71 @@ export async function fetchBrands() {
 export async function fetchWatchById(id) {
   const cacheKey = `watch_${id}`;
   return await dedupedFetch(cacheKey, async () => {
-    const res = await fetch(`${API_BASE}/watches/${id}`);
+    const res = await apiFetch(`${API_BASE}/watches/${encodeURIComponent(id)}`);
     return await parseJsonResponse(res, 'Failed to fetch watch details.');
   });
 }
 
-export async function loginAdmin(email, password) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
+export async function verifyPortalKey(key) {
+  const res = await apiFetch(`${API_BASE}/auth/portal-gate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ key })
+  });
+  return res.ok;
+}
+
+export async function checkPortalStatus() {
+  try {
+    const res = await apiFetch(`${API_BASE}/auth/portal-status`);
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    return data.unlocked === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loginAdmin(email, password, turnstileToken = '') {
+  const res = await apiFetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, turnstileToken })
   });
 
   return await parseJsonResponse(res, 'Invalid email or password.');
 }
 
+export async function logoutAdmin() {
+  try {
+    await apiFetch(`${API_BASE}/auth/logout`, { method: 'POST' });
+  } catch {
+    // Clear client session state even if network request fails
+  }
+}
+
 export async function checkAdminSession() {
   try {
-    const res = await fetch(`${API_BASE}/auth/me`, {
-      headers: getAuthHeaders()
-    });
+    const res = await apiFetch(`${API_BASE}/auth/me`);
     if (!res.ok) return null;
     return await parseJsonResponse(res);
-  } catch (err) {
+  } catch {
     return null;
   }
 }
 
 export async function fetchAdminStats() {
-  const res = await fetch(`${API_BASE}/admin/stats`, {
-    headers: getAuthHeaders()
-  });
+  const res = await apiFetch(`${API_BASE}/admin/stats`);
   return await parseJsonResponse(res, 'Failed to fetch admin stats.');
 }
 
 export async function createWatch(formData) {
   clearApiCache();
-  const headers = getAuthHeaders();
-  
-  let body = formData;
-  let isMultipart = formData instanceof FormData;
-
-  if (!isMultipart) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(formData);
-  }
-
-  const res = await fetch(`${API_BASE}/watches`, {
+  const isMultipart = formData instanceof FormData;
+  const res = await apiFetch(`${API_BASE}/watches`, {
     method: 'POST',
-    headers,
-    body
+    headers: isMultipart ? {} : { 'Content-Type': 'application/json' },
+    body: isMultipart ? formData : JSON.stringify(formData)
   });
 
   return await parseJsonResponse(res, 'Failed to create watch listing.');
@@ -185,20 +210,11 @@ export async function createWatch(formData) {
 
 export async function updateWatch(id, formData) {
   clearApiCache();
-  const headers = getAuthHeaders();
-  
-  let body = formData;
-  let isMultipart = formData instanceof FormData;
-
-  if (!isMultipart) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(formData);
-  }
-
-  const res = await fetch(`${API_BASE}/watches/${id}`, {
+  const isMultipart = formData instanceof FormData;
+  const res = await apiFetch(`${API_BASE}/watches/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers,
-    body
+    headers: isMultipart ? {} : { 'Content-Type': 'application/json' },
+    body: isMultipart ? formData : JSON.stringify(formData)
   });
 
   return await parseJsonResponse(res, 'Failed to update watch listing.');
@@ -206,9 +222,8 @@ export async function updateWatch(id, formData) {
 
 export async function deleteWatch(id) {
   clearApiCache();
-  const res = await fetch(`${API_BASE}/watches/${id}`, {
-    method: 'DELETE',
-    headers: getAuthHeaders()
+  const res = await apiFetch(`${API_BASE}/watches/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
   });
 
   return await parseJsonResponse(res, 'Failed to delete watch listing.');
@@ -216,12 +231,9 @@ export async function deleteWatch(id) {
 
 export async function batchImportWatches(items) {
   clearApiCache();
-  const headers = getAuthHeaders();
-  headers['Content-Type'] = 'application/json';
-
-  const res = await fetch(`${API_BASE}/watches/batch-import`, {
+  const res = await apiFetch(`${API_BASE}/watches/batch-import`, {
     method: 'POST',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ items })
   });
 
@@ -235,7 +247,7 @@ export async function fetchTransactions() {
   }
 
   const data = await dedupedFetch('transactions', async () => {
-    const res = await fetch(`${API_BASE}/transactions`);
+    const res = await apiFetch(`${API_BASE}/transactions`);
     return await parseJsonResponse(res, 'Failed to fetch featured transactions.');
   });
 
@@ -249,19 +261,11 @@ export async function fetchTransactions() {
 
 export async function createTransaction(formData) {
   clearApiCache();
-  const headers = getAuthHeaders();
-  let body = formData;
-  let isMultipart = formData instanceof FormData;
-
-  if (!isMultipart) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(formData);
-  }
-
-  const res = await fetch(`${API_BASE}/transactions`, {
+  const isMultipart = formData instanceof FormData;
+  const res = await apiFetch(`${API_BASE}/transactions`, {
     method: 'POST',
-    headers,
-    body
+    headers: isMultipart ? {} : { 'Content-Type': 'application/json' },
+    body: isMultipart ? formData : JSON.stringify(formData)
   });
 
   return await parseJsonResponse(res, 'Failed to create transaction.');
@@ -269,19 +273,11 @@ export async function createTransaction(formData) {
 
 export async function updateTransaction(id, formData) {
   clearApiCache();
-  const headers = getAuthHeaders();
-  let body = formData;
-  let isMultipart = formData instanceof FormData;
-
-  if (!isMultipart) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(formData);
-  }
-
-  const res = await fetch(`${API_BASE}/transactions/${id}`, {
+  const isMultipart = formData instanceof FormData;
+  const res = await apiFetch(`${API_BASE}/transactions/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers,
-    body
+    headers: isMultipart ? {} : { 'Content-Type': 'application/json' },
+    body: isMultipart ? formData : JSON.stringify(formData)
   });
 
   return await parseJsonResponse(res, 'Failed to update transaction.');
@@ -289,9 +285,8 @@ export async function updateTransaction(id, formData) {
 
 export async function deleteTransaction(id) {
   clearApiCache();
-  const res = await fetch(`${API_BASE}/transactions/${id}`, {
-    method: 'DELETE',
-    headers: getAuthHeaders()
+  const res = await apiFetch(`${API_BASE}/transactions/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
   });
 
   return await parseJsonResponse(res, 'Failed to delete transaction.');

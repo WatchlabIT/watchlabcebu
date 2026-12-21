@@ -1,61 +1,98 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const dbOps = require('../db');
-const { requireAdminAuth } = require('../middleware/auth');
+const { requireAdminAuth, csrfOriginCheck } = require('../middleware/auth');
+const {
+  ALLOWED_IMAGE_MIMES,
+  ALLOWED_IMAGE_EXT_RE,
+  isSafeImageUrl,
+  hasValidImageMagicBytes,
+  parseBoundedString,
+  parseBoundedNumber
+} = require('../utils/security');
 
 const router = express.Router();
 
-// Configure multer file upload storage
-const uploadsDir = process.env.UPLOADS_DIR || path.join(__dirname, '..', '..', 'uploads');
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB per image
+const MAX_UPLOAD_FILES = 10;
+const MAX_BATCH_IMPORT_ITEMS = 200;
+const ALLOWED_CONDITIONS = new Set(['Brand New', 'Pre-Owned']);
+const ALLOWED_GENDERS = new Set(['Unisex', 'Men', 'Women']);
+const DEFAULT_FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?q=80&w=1000';
 
-if (!fs.existsSync(uploadsDir)) {
-  try { fs.mkdirSync(uploadsDir, { recursive: true }); } catch (e) {}
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-    cb(null, 'watch-' + uniqueSuffix + ext);
-  }
-});
-
+// Use memoryStorage so untrusted uploads are never written directly to disk
+// and can be verified via magic bytes before base64 encoding.
 const upload = multer({
-  storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: MAX_UPLOAD_FILES },
   fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|webp/;
-    const extName = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimeType = allowedTypes.test(file.mimetype);
-    if (extName && mimeType) {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_IMAGE_EXT_RE.test(ext) && ALLOWED_IMAGE_MIMES.has(file.mimetype)) {
       return cb(null, true);
     }
-    cb(new Error('Only JPG, JPEG, PNG, and WebP image formats are supported.'));
+    const err = new Error('Only JPG, JPEG, PNG, and WebP image formats are supported.');
+    err.status = 400;
+    return cb(err);
   }
 });
+
+function encodeVerifiedImage(file) {
+  if (!file || !file.buffer || !hasValidImageMagicBytes(file.buffer, file.mimetype)) {
+    return null;
+  }
+  return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+}
+
+function parseImageArrayInput(rawImages, rawSingleUrl) {
+  let list = [];
+  if (rawImages !== undefined && rawImages !== null && rawImages !== '') {
+    if (Array.isArray(rawImages)) {
+      list = rawImages;
+    } else if (typeof rawImages === 'string') {
+      try {
+        const parsed = JSON.parse(rawImages);
+        list = Array.isArray(parsed) ? parsed : [rawImages];
+      } catch {
+        list = [rawImages];
+      }
+    } else {
+      return null;
+    }
+  } else if (rawSingleUrl !== undefined && rawSingleUrl !== null && rawSingleUrl !== '') {
+    if (typeof rawSingleUrl !== 'string') return null;
+    list = [rawSingleUrl];
+  }
+
+  return list
+    .filter((entry) => typeof entry === 'string' && entry.trim() !== '')
+    .map((entry) => entry.trim());
+}
 
 // GET /api/watches - Public watch catalog listing with brand, condition, and search filters
 router.get('/watches', async (req, res) => {
   try {
-    const { brand, condition, search } = req.query;
+    const brand = typeof req.query.brand === 'string' ? req.query.brand : undefined;
+    const condition = typeof req.query.condition === 'string' ? req.query.condition : undefined;
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
     const watches = await dbOps.getAllWatches({ brand, condition, search });
-    res.json({ count: watches.length, watches });
+    return res.json({ count: watches.length, watches });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch watch catalog.' });
+    console.error('Error fetching watches:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch watch catalog.' });
   }
 });
 
 // GET /api/watches/new-arrivals - Public endpoint for newest watch listings
 router.get('/watches/new-arrivals', async (req, res) => {
   try {
-    const limit = req.query.limit ? Number(req.query.limit) : 4;
+    const parsedLimit = parseBoundedNumber(req.query.limit, { min: 1, max: 50, integer: true });
+    const limit = parsedLimit.ok && parsedLimit.value !== undefined ? parsedLimit.value : 4;
     const watches = await dbOps.getNewArrivals(limit);
-    res.json({ count: watches.length, watches });
+    return res.json({ count: watches.length, watches });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch new arrivals.' });
+    console.error('Error fetching new arrivals:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch new arrivals.' });
   }
 });
 
@@ -63,9 +100,10 @@ router.get('/watches/new-arrivals', async (req, res) => {
 router.get('/watches/brands', async (req, res) => {
   try {
     const brands = await dbOps.getUniqueBrands();
-    res.json({ brands });
+    return res.json({ brands });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch watch brands.' });
+    console.error('Error fetching brands:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch watch brands.' });
   }
 });
 
@@ -76,9 +114,10 @@ router.get('/watches/:id', async (req, res) => {
     if (!watch) {
       return res.status(404).json({ error: 'Watch listing not found.' });
     }
-    res.json({ watch });
+    return res.json({ watch });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch watch details.' });
+    console.error('Error fetching watch:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch watch details.' });
   }
 });
 
@@ -86,232 +125,284 @@ router.get('/watches/:id', async (req, res) => {
 router.get('/admin/stats', requireAdminAuth, async (req, res) => {
   try {
     const stats = await dbOps.getInventoryStats();
-    res.json({ stats });
+    return res.json({ stats });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch admin stats.' });
+    console.error('Error fetching stats:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch admin stats.' });
   }
 });
 
 // POST /api/upload - Admin image upload endpoint (Protected)
-router.post('/upload', requireAdminAuth, upload.single('image'), (req, res) => {
+router.post('/upload', requireAdminAuth, csrfOriginCheck, upload.single('image'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No image file uploaded.' });
   }
-  let imageUrl;
-  if (req.file.buffer) {
-    imageUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
-  } else {
-    imageUrl = `/uploads/${req.file.filename}`;
+  const imageUrl = encodeVerifiedImage(req.file);
+  if (!imageUrl) {
+    return res.status(400).json({ error: 'Uploaded file content does not match a valid JPG, PNG, or WebP image.' });
   }
-  res.json({ message: 'Image uploaded successfully.', image_url: imageUrl });
+  return res.json({ message: 'Image uploaded successfully.', image_url: imageUrl });
 });
 
-
-
 // POST /api/watches/batch-import - Admin batch import watches from Excel/CSV (Protected)
-router.post('/watches/batch-import', requireAdminAuth, express.json({ limit: '20mb' }), async (req, res) => {
-  try {
-    const { items } = req.body;
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'No watch items provided for import.' });
-    }
+router.post(
+  '/watches/batch-import',
+  requireAdminAuth,
+  csrfOriginCheck,
+  express.json({ limit: '10mb' }),
+  async (req, res) => {
+    try {
+      const { items } = req.body || {};
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: 'No watch items provided for import.' });
+      }
+      if (items.length > MAX_BATCH_IMPORT_ITEMS) {
+        return res.status(400).json({ error: `Batch import is limited to ${MAX_BATCH_IMPORT_ITEMS} items per request.` });
+      }
 
-    const createdWatches = [];
-    for (const item of items) {
-      const name = item.name ? String(item.name).trim() : '';
-      const brand = item.brand ? String(item.brand).trim() : '';
-      const priceVal = Number(item.price);
-      const stockVal = Number(item.stock !== undefined ? item.stock : 1);
-      const condition = item.condition && ['Brand New', 'Pre-Owned'].includes(item.condition) ? item.condition : 'Brand New';
-      const gender = item.gender && ['Unisex', 'Men', 'Women'].includes(item.gender) ? item.gender : 'Unisex';
-      const description = item.description ? String(item.description).trim() : 'Watch details provided via Excel import.';
-      let image_url = item.image_url || item.image || item['Image Link'] || item['Image URL'] || '';
-      let images = Array.isArray(item.images) ? item.images : (image_url ? [image_url] : []);
+      const createdWatches = [];
+      let skippedCount = 0;
 
-      if (name && brand && !isNaN(priceVal)) {
+      for (const item of items) {
+        if (!item || typeof item !== 'object') {
+          skippedCount++;
+          continue;
+        }
+        const nameRes = parseBoundedString(item.name, { maxLen: 200, required: true });
+        const brandRes = parseBoundedString(item.brand, { maxLen: 100, required: true });
+        const priceRes = parseBoundedNumber(item.price, { min: 0, max: 100000000, required: true });
+        const stockRes = parseBoundedNumber(
+          item.stock !== undefined ? item.stock : 1,
+          { min: 0, max: 100000, integer: true }
+        );
+        const descRes = parseBoundedString(
+          typeof item.description === 'string' && item.description.trim()
+            ? item.description
+            : 'Watch details provided via Excel import.',
+          { maxLen: 5000, required: true }
+        );
+
+        if (!nameRes.ok || !brandRes.ok || !priceRes.ok || !stockRes.ok || !descRes.ok) {
+          skippedCount++;
+          continue;
+        }
+
+        const condition = typeof item.condition === 'string' && ALLOWED_CONDITIONS.has(item.condition.trim())
+          ? item.condition.trim()
+          : 'Brand New';
+        const gender = typeof item.gender === 'string' && ALLOWED_GENDERS.has(item.gender.trim())
+          ? item.gender.trim()
+          : 'Unisex';
+
+        const candidateUrl = item.image_url || item.image || item['Image Link'] || item['Image URL'] || '';
+        const rawImages = Array.isArray(item.images) ? item.images : (candidateUrl ? [candidateUrl] : []);
+        const safeImages = rawImages
+          .filter((u) => isSafeImageUrl(u))
+          .slice(0, MAX_UPLOAD_FILES);
+        const finalImages = safeImages.length > 0 ? safeImages : [DEFAULT_FALLBACK_IMAGE];
+
         const w = dbOps.createWatch({
-          name,
-          brand,
-          price: priceVal,
-          stock: isNaN(stockVal) ? 1 : stockVal,
+          name: nameRes.value,
+          brand: brandRes.value,
+          price: priceRes.value,
+          stock: stockRes.value !== undefined ? stockRes.value : 1,
           condition,
           gender,
-          description,
-          image_url: images[0] || image_url || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?q=80&w=1000',
-          images: images.length > 0 ? images : ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?q=80&w=1000'],
-          is_featured: !!item.is_featured
+          description: descRes.value,
+          image_url: finalImages[0],
+          images: finalImages,
+          is_featured: Boolean(item.is_featured)
         });
         createdWatches.push(w);
       }
-    }
 
-    res.json({ message: `Successfully imported ${createdWatches.length} watch listings.`, importedCount: createdWatches.length });
-  } catch (err) {
-    console.error('Batch import error:', err);
-    res.status(500).json({ error: 'Failed to import watches.' });
+      return res.json({
+        message: `Successfully imported ${createdWatches.length} watch listings.` +
+          (skippedCount > 0 ? ` (${skippedCount} invalid rows skipped.)` : ''),
+        importedCount: createdWatches.length,
+        skippedCount
+      });
+    } catch (err) {
+      console.error('Batch import error:', err.message);
+      return res.status(500).json({ error: 'Failed to import watches.' });
+    }
   }
-});
+);
 
 // POST /api/watches - Admin create watch listing (Protected, supports JSON or multipart)
-router.post('/watches', requireAdminAuth, upload.any(), async (req, res) => {
+router.post('/watches', requireAdminAuth, csrfOriginCheck, upload.any(), async (req, res) => {
   try {
-    const name = req.body.name ? String(req.body.name).trim() : '';
-    const brand = req.body.brand ? String(req.body.brand).trim() : '';
-    const priceVal = req.body.price !== undefined && req.body.price !== null && req.body.price !== '' ? Number(req.body.price) : NaN;
-    const stockVal = req.body.stock !== undefined && req.body.stock !== null && req.body.stock !== '' ? Number(req.body.stock) : NaN;
-    const condition = req.body.condition ? String(req.body.condition).trim() : '';
-    const description = req.body.description ? String(req.body.description).trim() : '';
-    const gender = req.body.gender ? String(req.body.gender).trim() : 'Unisex';
+    const nameRes = parseBoundedString(req.body?.name, { maxLen: 200, required: true });
+    const brandRes = parseBoundedString(req.body?.brand, { maxLen: 100, required: true });
+    const priceRes = parseBoundedNumber(req.body?.price, { min: 0, max: 100000000, required: true });
+    const stockRes = parseBoundedNumber(req.body?.stock, { min: 0, max: 100000, integer: true, required: true });
+    const conditionRes = parseBoundedString(req.body?.condition, { maxLen: 30, required: true });
+    const descRes = parseBoundedString(req.body?.description, { maxLen: 5000, required: true });
+    const genderRes = parseBoundedString(req.body?.gender || 'Unisex', { maxLen: 20 });
 
-    if (!name) return res.status(400).json({ error: 'Watch Name is required.' });
-    if (!brand) return res.status(400).json({ error: 'Watch Brand is required.' });
-    if (isNaN(priceVal) || priceVal < 0) return res.status(400).json({ error: 'Valid Price is required.' });
-    if (isNaN(stockVal) || stockVal < 0) return res.status(400).json({ error: 'Valid Stock Quantity is required.' });
-    if (!condition || !['Brand New', 'Pre-Owned'].includes(condition)) return res.status(400).json({ error: 'Condition must be either "Brand New" or "Pre-Owned".' });
-    if (!description) return res.status(400).json({ error: 'Watch Description is required.' });
+    if (!nameRes.ok) return res.status(400).json({ error: 'Valid Watch Name is required (max 200 chars).' });
+    if (!brandRes.ok) return res.status(400).json({ error: 'Valid Watch Brand is required (max 100 chars).' });
+    if (!priceRes.ok) return res.status(400).json({ error: 'Valid Price is required.' });
+    if (!stockRes.ok) return res.status(400).json({ error: 'Valid integer Stock Quantity is required.' });
+    if (!conditionRes.ok || !ALLOWED_CONDITIONS.has(conditionRes.value)) {
+      return res.status(400).json({ error: 'Condition must be either "Brand New" or "Pre-Owned".' });
+    }
+    if (!descRes.ok) return res.status(400).json({ error: 'Valid Watch Description is required (max 5000 chars).' });
 
-    let images = [];
-    if (req.body.images) {
-      if (Array.isArray(req.body.images)) {
-        images = req.body.images;
-      } else if (typeof req.body.images === 'string') {
-        try {
-          const parsed = JSON.parse(req.body.images);
-          if (Array.isArray(parsed)) images = parsed;
-          else images = [req.body.images];
-        } catch (e) {
-          images = [req.body.images];
-        }
-      }
-    } else if (req.body.image_url) {
-      images.push(req.body.image_url);
+    const rawImages = parseImageArrayInput(req.body?.images, req.body?.image_url);
+    if (rawImages === null) {
+      return res.status(400).json({ error: 'Invalid images format.' });
     }
 
-    if (req.files && req.files.length > 0) {
+    const images = [];
+    for (const url of rawImages) {
+      if (!isSafeImageUrl(url)) {
+        return res.status(400).json({ error: 'Invalid image URL. Only HTTPS URLs, /uploads paths, or JPG/PNG/WebP data URLs are allowed.' });
+      }
+      images.push(url);
+    }
+
+    if (Array.isArray(req.files) && req.files.length > 0) {
       for (const file of req.files) {
-        if (file.buffer) {
-          images.push(`data:${file.mimetype};base64,${file.buffer.toString('base64')}`);
-        } else if (file.path && fs.existsSync(file.path)) {
-          try {
-            const fileBuf = fs.readFileSync(file.path);
-            images.push(`data:${file.mimetype};base64,${fileBuf.toString('base64')}`);
-          } catch (e) {
-            images.push(`/uploads/${file.filename}`);
-          }
-        } else {
-          images.push(`/uploads/${file.filename}`);
+        const dataUrl = encodeVerifiedImage(file);
+        if (!dataUrl) {
+          return res.status(400).json({ error: 'Uploaded file content does not match a valid JPG, PNG, or WebP image.' });
         }
+        images.push(dataUrl);
       }
     }
 
     if (images.length === 0) {
-      return res.status(400).json({ error: 'Watch image is required (upload file or provide image URL).' });
+      return res.status(400).json({ error: 'Watch image is required (upload file or provide HTTPS image URL).' });
+    }
+    if (images.length > MAX_UPLOAD_FILES) {
+      return res.status(400).json({ error: `A maximum of ${MAX_UPLOAD_FILES} images is allowed per watch.` });
     }
 
+    const isFeaturedBool = req.body?.is_featured === true || req.body?.is_featured === 'true' || req.body?.is_featured === 1;
+
     const newWatch = dbOps.createWatch({
-      name,
-      brand,
-      price: priceVal,
-      stock: stockVal,
-      condition,
-      gender: ['Unisex', 'Men', 'Women'].includes(gender) ? gender : 'Unisex',
-      description,
+      name: nameRes.value,
+      brand: brandRes.value,
+      price: priceRes.value,
+      stock: stockRes.value,
+      condition: conditionRes.value,
+      gender: genderRes.ok && ALLOWED_GENDERS.has(genderRes.value) ? genderRes.value : 'Unisex',
+      description: descRes.value,
       image_url: images[0],
-      images
+      images,
+      is_featured: isFeaturedBool
     });
 
-    res.status(201).json({ message: 'Watch created successfully.', watch: newWatch });
+    return res.status(201).json({ message: 'Watch created successfully.', watch: newWatch });
   } catch (err) {
-    console.error('Error creating watch:', err);
-    res.status(500).json({ error: 'Failed to create watch listing.' });
+    console.error('Error creating watch:', err.message);
+    return res.status(500).json({ error: 'Failed to create watch listing.' });
   }
 });
 
 // PUT /api/watches/:id - Admin update watch listing (Protected)
-router.put('/watches/:id', requireAdminAuth, upload.any(), async (req, res) => {
+router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), async (req, res) => {
   try {
     const existingWatch = await dbOps.getWatchById(req.params.id);
     if (!existingWatch) {
       return res.status(404).json({ error: 'Watch listing not found.' });
     }
 
-    const { name, brand, price, stock, condition, gender, description, is_featured } = req.body;
-    let images = undefined;
+    const existingUrlSet = new Set(
+      [
+        ...(Array.isArray(existingWatch.images) ? existingWatch.images : []),
+        existingWatch.image_url
+      ].filter((u) => typeof u === 'string' && u.trim())
+    );
 
-    if (req.body.images) {
-      if (Array.isArray(req.body.images)) {
-        images = req.body.images;
-      } else if (typeof req.body.images === 'string') {
-        try {
-          const parsed = JSON.parse(req.body.images);
-          if (Array.isArray(parsed)) images = parsed;
-          else images = [req.body.images];
-        } catch (e) {
-          images = [req.body.images];
-        }
-      }
-    }
+    const nameRes = parseBoundedString(req.body?.name, { maxLen: 200 });
+    const brandRes = parseBoundedString(req.body?.brand, { maxLen: 100 });
+    const priceRes = parseBoundedNumber(req.body?.price, { min: 0, max: 100000000 });
+    const stockRes = parseBoundedNumber(req.body?.stock, { min: 0, max: 100000, integer: true });
+    const conditionRes = parseBoundedString(req.body?.condition, { maxLen: 30 });
+    const genderRes = parseBoundedString(req.body?.gender, { maxLen: 20 });
+    const descRes = parseBoundedString(req.body?.description, { maxLen: 5000 });
 
-    if (req.files && req.files.length > 0) {
-      if (!images) images = [];
-      for (const file of req.files) {
-        if (file.buffer) {
-          images.push(`data:${file.mimetype};base64,${file.buffer.toString('base64')}`);
-        } else if (file.path && fs.existsSync(file.path)) {
-          try {
-            const fileBuf = fs.readFileSync(file.path);
-            images.push(`data:${file.mimetype};base64,${fileBuf.toString('base64')}`);
-          } catch (e) {
-            images.push(`/uploads/${file.filename}`);
-          }
-        } else {
-          images.push(`/uploads/${file.filename}`);
-        }
-      }
-    }
-
-    if (condition && !['Brand New', 'Pre-Owned'].includes(condition)) {
+    if (!nameRes.ok) return res.status(400).json({ error: 'Invalid Watch Name.' });
+    if (!brandRes.ok) return res.status(400).json({ error: 'Invalid Watch Brand.' });
+    if (!priceRes.ok) return res.status(400).json({ error: 'Invalid Price.' });
+    if (!stockRes.ok) return res.status(400).json({ error: 'Invalid Stock Quantity.' });
+    if (!conditionRes.ok || (conditionRes.value !== undefined && !ALLOWED_CONDITIONS.has(conditionRes.value))) {
       return res.status(400).json({ error: 'Condition must be either "Brand New" or "Pre-Owned".' });
     }
+    if (!genderRes.ok) return res.status(400).json({ error: 'Invalid Gender.' });
+    if (!descRes.ok) return res.status(400).json({ error: 'Invalid Description.' });
 
-    const isFeaturedBool = is_featured === true || is_featured === 'true' || is_featured === 1;
+    let images = undefined;
+    const hasImagesField = req.body?.images !== undefined || req.body?.image_url !== undefined;
+    if (hasImagesField) {
+      const rawImages = parseImageArrayInput(req.body?.images, req.body?.image_url);
+      if (rawImages === null) {
+        return res.status(400).json({ error: 'Invalid images format.' });
+      }
+      images = [];
+      for (const url of rawImages) {
+        // Keep unchanged existing URLs intact for backward compatibility; validate any new URL
+        if (!existingUrlSet.has(url) && !isSafeImageUrl(url)) {
+          return res.status(400).json({ error: 'Invalid image URL. Only HTTPS URLs, /uploads paths, or JPG/PNG/WebP data URLs are allowed.' });
+        }
+        images.push(url);
+      }
+    }
+
+    if (Array.isArray(req.files) && req.files.length > 0) {
+      if (!images) images = [];
+      for (const file of req.files) {
+        const dataUrl = encodeVerifiedImage(file);
+        if (!dataUrl) {
+          return res.status(400).json({ error: 'Uploaded file content does not match a valid JPG, PNG, or WebP image.' });
+        }
+        images.push(dataUrl);
+      }
+    }
+
+    if (images && images.length > MAX_UPLOAD_FILES) {
+      return res.status(400).json({ error: `A maximum of ${MAX_UPLOAD_FILES} images is allowed per watch.` });
+    }
+
+    const isFeaturedDefined = req.body?.is_featured !== undefined;
+    const isFeaturedBool = req.body?.is_featured === true || req.body?.is_featured === 'true' || req.body?.is_featured === 1;
 
     const updatedWatch = dbOps.updateWatch(req.params.id, {
-      name: name ? String(name).trim() : undefined,
-      brand: brand ? String(brand).trim() : undefined,
-      price: price !== undefined && price !== '' ? Number(price) : undefined,
-      stock: stock !== undefined && stock !== '' ? Number(stock) : undefined,
-      condition,
-      gender: gender && ['Unisex', 'Men', 'Women'].includes(String(gender).trim()) ? String(gender).trim() : undefined,
-      description: description ? String(description).trim() : undefined,
-      images,
-      image_url: images && images.length > 0 ? images[0] : req.body.image_url,
-      is_featured: is_featured !== undefined ? isFeaturedBool : undefined
+      name: nameRes.value || undefined,
+      brand: brandRes.value || undefined,
+      price: priceRes.value,
+      stock: stockRes.value,
+      condition: conditionRes.value || undefined,
+      gender: genderRes.value && ALLOWED_GENDERS.has(genderRes.value) ? genderRes.value : undefined,
+      description: descRes.value || undefined,
+      images: images && images.length > 0 ? images : undefined,
+      image_url: images && images.length > 0 ? images[0] : undefined,
+      is_featured: isFeaturedDefined ? isFeaturedBool : undefined
     });
 
-    res.json({ message: 'Watch updated successfully.', watch: updatedWatch });
+    return res.json({ message: 'Watch updated successfully.', watch: updatedWatch });
   } catch (err) {
-    console.error('Error updating watch:', err);
-    res.status(500).json({ error: 'Failed to update watch listing.' });
+    console.error('Error updating watch:', err.message);
+    return res.status(500).json({ error: 'Failed to update watch listing.' });
   }
 });
 
 // DELETE /api/watches/:id - Admin delete watch listing (Protected)
-router.delete('/watches/:id', requireAdminAuth, async (req, res) => {
+router.delete('/watches/:id', requireAdminAuth, csrfOriginCheck, async (req, res) => {
   try {
-    const watchId = req.params.id;
-
-
-
-    const deleted = dbOps.deleteWatch(watchId);
-
-    res.json({
+    const deleted = dbOps.deleteWatch(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Watch listing not found.' });
+    }
+    return res.json({
       message: 'Watch listing deleted successfully.',
-      watch: deleted || { id: Number(watchId) }
+      watch: deleted
     });
   } catch (err) {
-    console.error('Error deleting watch:', err);
-    res.status(500).json({ error: 'Failed to delete watch listing.' });
+    console.error('Error deleting watch:', err.message);
+    return res.status(500).json({ error: 'Failed to delete watch listing.' });
   }
 });
 

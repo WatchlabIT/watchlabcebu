@@ -47,10 +47,10 @@ export default function AdminDashboardPage() {
 
   const brandOptions = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer', 'Other'];
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setShowLogoutConfirm(false);
-    logout();
-    navigate('/admin/login');
+    await logout();
+    navigate('/');
   };
 
   // Excel Import & Export States
@@ -88,6 +88,15 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on export
+  const sanitizeSpreadsheetCell = (value) => {
+    if (typeof value !== 'string') return value;
+    if (/^[=+\-@\t\r]/.test(value)) {
+      return `'${value}`;
+    }
+    return value;
+  };
+
   const handleExportExcel = () => {
     if (!watches || watches.length === 0) {
       alert('No watch inventory data available to export.');
@@ -98,15 +107,15 @@ export default function AdminDashboardPage() {
 
     const exportRows = sortedWatches.map(w => ({
       'ID': w.id,
-      'Name': w.name || '',
-      'Brand': w.brand || '',
-      'Price (PHP)': w.price || 0,
-      'Stock': w.stock || 0,
-      'Condition': w.condition || 'Brand New',
-      'Gender': w.gender || 'Unisex',
-      'Description': w.description || '',
+      'Name': sanitizeSpreadsheetCell(w.name || ''),
+      'Brand': sanitizeSpreadsheetCell(w.brand || ''),
+      'Price (PHP)': Number(w.price || 0),
+      'Stock': Number(w.stock || 0),
+      'Condition': sanitizeSpreadsheetCell(w.condition || 'Brand New'),
+      'Gender': sanitizeSpreadsheetCell(w.gender || 'Unisex'),
+      'Description': sanitizeSpreadsheetCell(w.description || ''),
       'Featured': w.is_featured ? 'Yes' : 'No',
-      'Created At': w.created_at || ''
+      'Created At': sanitizeSpreadsheetCell(w.created_at || '')
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportRows);
@@ -292,6 +301,7 @@ export default function AdminDashboardPage() {
       if (txRes && txRes.transactions) {
         setTransactions(txRes.transactions.filter(t => t && (t.title || t.image_url || t.image)));
       }
+    } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
       setLoading(false);
@@ -1694,7 +1704,7 @@ export default function AdminDashboardPage() {
                     <Upload size={16} /> Upload Image File
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/png, image/jpeg, image/jpg, image/webp"
                       onChange={async (e) => {
                         const rawFile = e.target.files[0];
                         if (rawFile) {

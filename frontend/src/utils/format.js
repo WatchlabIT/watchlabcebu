@@ -29,7 +29,10 @@ export function getMessengerUrl(watchName = '', price = 0) {
   return `https://m.me/${pageId}`;
 }
 
-// Handle backend upload image path, Google Drive links, vs external URLs
+const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const SAFE_UPLOAD_PATH_RE = /^\/uploads\/[A-Za-z0-9._-]+$/;
+
+// Safely resolve image URLs (keeps /uploads relative through proxy; blocks unsafe schemes)
 export function getImageUrl(path) {
   const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?q=80&w=1000';
   if (!path || typeof path !== 'string' || !path.trim()) {
@@ -37,7 +40,7 @@ export function getImageUrl(path) {
   }
   const cleanPath = path.trim();
 
-  // Convert Google Drive view/share links to direct image thumbnail/display URLs
+  // Convert Google Drive view/share links to direct HTTPS image URLs
   if (cleanPath.includes('drive.google.com')) {
     const fileIdMatch = cleanPath.match(/\/d\/([a-zA-Z0-9_-]+)/) || cleanPath.match(/id=([a-zA-Z0-9_-]+)/);
     if (fileIdMatch && fileIdMatch[1]) {
@@ -45,23 +48,42 @@ export function getImageUrl(path) {
     }
   }
 
-  // Base64 Data URL, Blob URL, or Full HTTP(S) URL
-  if (
-    cleanPath.startsWith('http://') ||
-    cleanPath.startsWith('https://') ||
-    cleanPath.startsWith('data:') ||
-    cleanPath.startsWith('blob:')
-  ) {
+  // Strictly allow only safe raster image data URLs (blocks data:image/svg+xml and data:text/html)
+  if (cleanPath.startsWith('data:')) {
+    return SAFE_DATA_IMAGE_RE.test(cleanPath) ? cleanPath : FALLBACK_IMAGE;
+  }
+
+  // Allow local browser object preview URLs
+  if (cleanPath.startsWith('blob:')) {
     return cleanPath;
   }
 
-  // Relative backend path (e.g., /uploads/filename.jpg or uploads/filename.jpg)
+  // Allow HTTPS URLs only (blocks javascript:, vbscript:, http:// mixed content)
+  if (cleanPath.startsWith('https://')) {
+    try {
+      const parsed = new URL(cleanPath);
+      return parsed.protocol === 'https:' ? cleanPath : FALLBACK_IMAGE;
+    } catch {
+      return FALLBACK_IMAGE;
+    }
+  }
+
+  // Reject any other explicit URI scheme (e.g. javascript:, http:, file:)
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleanPath)) {
+    return FALLBACK_IMAGE;
+  }
+
+  // Relative backend upload path (proxied through Vercel/Cloudflare by default)
   const normalizedPath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
+  if (normalizedPath.includes('..') || !SAFE_UPLOAD_PATH_RE.test(normalizedPath)) {
+    return FALLBACK_IMAGE;
+  }
 
   const envUrl = import.meta.env ? import.meta.env.VITE_API_URL : null;
-  const rawApiUrl = (envUrl && envUrl.trim() !== '') ? envUrl.trim() : 'https://watchlabcebu-production.up.railway.app';
+  const rawApiUrl = (envUrl && envUrl.trim() !== '') ? envUrl.trim() : '';
+  if (!rawApiUrl) {
+    return normalizedPath;
+  }
   const backendOrigin = rawApiUrl.replace(/\/+$/, '').replace(/\/api$/, '');
-
   return `${backendOrigin}${normalizedPath}`;
 }
-

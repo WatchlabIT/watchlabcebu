@@ -8,7 +8,6 @@ import { fetchWatches } from '../utils/api';
 import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl } from '../utils/format';
 import {
   sendAiAgentMessage,
-  getAiApiKeyConfig,
   extractWatchCardsFromText
 } from '../services/aiAgentService';
 
@@ -27,8 +26,6 @@ export default function FloatingAiAgent() {
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
-
-  const apiConfig = getAiApiKeyConfig();
 
   // Load catalog on mount
   useEffect(() => {
@@ -754,6 +751,7 @@ export default function FloatingAiAgent() {
               <input
                 ref={inputRef}
                 type="text"
+                maxLength={1000}
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}

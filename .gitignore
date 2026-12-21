@@ -4,19 +4,29 @@ backend/node_modules/
 frontend/node_modules/
 
 # Production builds
+dist/
 frontend/dist/
 frontend/build/
 
 # Local databases & uploads cache
 backend/watchlab.json
+backend/watchlab.json.tmp
 backend/watchlab.db
 backend/watchlab.db-journal
 backend/watchlab.db-wal
+backend/uploads/*
+!backend/uploads/.gitkeep
 
 # Environment variables
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
 # IDE & OS files
 .DS_Store

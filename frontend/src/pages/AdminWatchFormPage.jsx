@@ -117,18 +117,23 @@ export default function AdminWatchFormPage() {
   };
 
   const handleAddUrl = () => {
-    if (urlInput.trim()) {
-      setImageList((prev) => [
-        ...prev,
-        {
-          id: Date.now() + Math.random(),
-          url: urlInput.trim(),
-          file: null,
-          preview: getImageUrl(urlInput.trim())
-        }
-      ]);
-      setUrlInput('');
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+    if (!trimmed.startsWith('https://')) {
+      setError('Image URL must start with https://');
+      return;
     }
+    setError(null);
+    setImageList((prev) => [
+      ...prev,
+      {
+        id: Date.now() + Math.random(),
+        url: trimmed,
+        file: null,
+        preview: getImageUrl(trimmed)
+      }
+    ]);
+    setUrlInput('');
   };
 
   const handleRemoveImage = (idToRemove) => {
