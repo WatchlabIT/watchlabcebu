@@ -48,7 +48,7 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/(auth|admin|ai)(.*)",
       "headers": [
         {
           "key": "Cache-Control",

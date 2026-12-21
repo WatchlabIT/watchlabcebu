@@ -4,7 +4,7 @@ import { ArrowRight, ShieldCheck, MessageSquare, Sparkles, MapPin, ChevronLeft, 
 import WatchCard from '../components/WatchCard';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
-import { fetchNewArrivals, fetchWatches, fetchTransactions } from '../utils/api';
+import { fetchWatches, fetchTransactions } from '../utils/api';
 import { getImageUrl, getMessengerUrl, formatPrice } from '../utils/format';
 
 export default function HomePage() {
@@ -30,16 +30,16 @@ export default function HomePage() {
   useEffect(() => {
     async function load() {
       try {
-        const [arrivalsData, allWatchesData, txData] = await Promise.all([
-          fetchNewArrivals(4),
+        const [allWatchesData, txData] = await Promise.all([
           fetchWatches(),
           fetchTransactions()
         ]);
 
-        const rawArrivals = arrivalsData.watches || [];
-        setNewArrivals(rawArrivals.slice(0, 4));
-
         const watchesList = allWatchesData.watches || [];
+        const sortedArrivals = [...watchesList]
+          .sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0))
+          .slice(0, 4);
+        setNewArrivals(sortedArrivals);
         const featuredList = watchesList.filter(w => w && (w.is_featured === true || w.is_featured === 'true' || w.is_featured === 'TRUE' || w.is_featured === 1));
         const finalHeroList = featuredList.length > 0 ? featuredList : (watchesList.length > 0 ? [watchesList[0]] : []);
         setHeroWatches(finalHeroList);

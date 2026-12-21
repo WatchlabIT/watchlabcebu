@@ -11,6 +11,7 @@ const {
   parseBoundedString,
   parseBoundedNumber
 } = require('../utils/security');
+const { serializeWatch, resolveWatchImageRefs } = require('../utils/media');
 
 const router = express.Router();
 
@@ -76,7 +77,7 @@ router.get('/watches', async (req, res) => {
     const condition = typeof req.query.condition === 'string' ? req.query.condition : undefined;
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
     const watches = await dbOps.getAllWatches({ brand, condition, search });
-    return res.json({ count: watches.length, watches });
+    return res.json({ count: watches.length, watches: watches.map(serializeWatch) });
   } catch (err) {
     console.error('Error fetching watches:', err.message);
     return res.status(500).json({ error: 'Failed to fetch watch catalog.' });
@@ -89,7 +90,7 @@ router.get('/watches/new-arrivals', async (req, res) => {
     const parsedLimit = parseBoundedNumber(req.query.limit, { min: 1, max: 50, integer: true });
     const limit = parsedLimit.ok && parsedLimit.value !== undefined ? parsedLimit.value : 4;
     const watches = await dbOps.getNewArrivals(limit);
-    return res.json({ count: watches.length, watches });
+    return res.json({ count: watches.length, watches: watches.map(serializeWatch) });
   } catch (err) {
     console.error('Error fetching new arrivals:', err.message);
     return res.status(500).json({ error: 'Failed to fetch new arrivals.' });
@@ -114,7 +115,7 @@ router.get('/watches/:id', async (req, res) => {
     if (!watch) {
       return res.status(404).json({ error: 'Watch listing not found.' });
     }
-    return res.json({ watch });
+    return res.json({ watch: serializeWatch(watch) });
   } catch (err) {
     console.error('Error fetching watch:', err.message);
     return res.status(500).json({ error: 'Failed to fetch watch details.' });
@@ -294,7 +295,7 @@ router.post('/watches', requireAdminAuth, csrfOriginCheck, upload.any(), async (
       is_featured: isFeaturedBool
     });
 
-    return res.status(201).json({ message: 'Watch created successfully.', watch: newWatch });
+    return res.status(201).json({ message: 'Watch created successfully.', watch: serializeWatch(newWatch) });
   } catch (err) {
     console.error('Error creating watch:', err.message);
     return res.status(500).json({ error: 'Failed to create watch listing.' });
@@ -342,7 +343,8 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
         return res.status(400).json({ error: 'Invalid images format.' });
       }
       images = [];
-      for (const url of rawImages) {
+      const resolvedUrls = resolveWatchImageRefs(rawImages, existingWatch);
+      for (const url of resolvedUrls) {
         // Keep unchanged existing URLs intact for backward compatibility; validate any new URL
         if (!existingUrlSet.has(url) && !isSafeImageUrl(url)) {
           return res.status(400).json({ error: 'Invalid image URL. Only HTTPS URLs, /uploads paths, or JPG/PNG/WebP data URLs are allowed.' });
@@ -382,7 +384,7 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
       is_featured: isFeaturedDefined ? isFeaturedBool : undefined
     });
 
-    return res.json({ message: 'Watch updated successfully.', watch: updatedWatch });
+    return res.json({ message: 'Watch updated successfully.', watch: serializeWatch(updatedWatch) });
   } catch (err) {
     console.error('Error updating watch:', err.message);
     return res.status(500).json({ error: 'Failed to update watch listing.' });
@@ -398,7 +400,7 @@ router.delete('/watches/:id', requireAdminAuth, csrfOriginCheck, async (req, res
     }
     return res.json({
       message: 'Watch listing deleted successfully.',
-      watch: deleted
+      watch: serializeWatch(deleted)
     });
   } catch (err) {
     console.error('Error deleting watch:', err.message);

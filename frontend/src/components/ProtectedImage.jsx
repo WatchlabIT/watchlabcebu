@@ -45,6 +45,8 @@ export default function ProtectedImage({ src, alt, style = {}, className = '', f
       <img
         src={imgSrc}
         alt={alt}
+        loading={props.loading || 'lazy'}
+        decoding={props.decoding || 'async'}
         onError={handleError}
         draggable={false}
         onContextMenu={handlePrevent}

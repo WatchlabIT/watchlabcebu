@@ -4,7 +4,9 @@ const crypto = require('crypto');
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const ALLOWED_IMAGE_EXT_RE = /^\.(jpe?g|png|webp)$/i;
 const SAFE_UPLOAD_PATH_RE = /^\/uploads\/[A-Za-z0-9._-]+$/;
-const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const SAFE_MEDIA_PATH_RE = /^\/api\/media\/(watch\/[A-Za-z0-9_-]+\/\d+|transaction\/[A-Za-z0-9_-]+)(\?v=[0-9]+)?$/;
+const DATA_IMAGE_PREFIX_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
+const INVALID_BASE64_CHAR_RE = /[^A-Za-z0-9+/=]/;
 
 const MAX_DATA_URL_LENGTH = 8 * 1024 * 1024; // ~6MB raw image encoded as base64
 const MAX_EXTERNAL_URL_LENGTH = 2048;
@@ -14,12 +16,20 @@ function isSafeImageUrl(raw) {
   const val = raw.trim();
   if (!val) return false;
 
+  if (val.startsWith('/api/media/')) {
+    return val.length <= 255 && !val.includes('..') && SAFE_MEDIA_PATH_RE.test(val);
+  }
+
   if (val.startsWith('/uploads/')) {
     return val.length <= 255 && !val.includes('..') && SAFE_UPLOAD_PATH_RE.test(val);
   }
 
   if (val.startsWith('data:')) {
-    return val.length <= MAX_DATA_URL_LENGTH && SAFE_DATA_IMAGE_RE.test(val);
+    if (val.length > MAX_DATA_URL_LENGTH) return false;
+    const prefixMatch = val.slice(0, 64).match(DATA_IMAGE_PREFIX_RE);
+    if (!prefixMatch) return false;
+    const base64Body = val.slice(prefixMatch[0].length);
+    return base64Body.length > 0 && !INVALID_BASE64_CHAR_RE.test(base64Body);
   }
 
   if (val.length > MAX_EXTERNAL_URL_LENGTH) return false;
@@ -28,6 +38,22 @@ function isSafeImageUrl(raw) {
     return parsed.protocol === 'https:';
   } catch {
     return false;
+  }
+}
+
+function parseDataImageUrl(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('data:')) return null;
+  const prefixMatch = raw.slice(0, 64).match(DATA_IMAGE_PREFIX_RE);
+  if (!prefixMatch) return null;
+  const rawSubtype = prefixMatch[1].toLowerCase();
+  const mimeType = rawSubtype === 'jpg' ? 'image/jpeg' : `image/${rawSubtype}`;
+  if (!ALLOWED_IMAGE_MIMES.has(mimeType)) return null;
+  const base64Body = raw.slice(prefixMatch[0].length);
+  if (!base64Body) return null;
+  try {
+    return { mimeType, buffer: Buffer.from(base64Body, 'base64') };
+  } catch {
+    return null;
   }
 }
 
@@ -137,7 +163,6 @@ function isOriginAllowed(originHeader, req) {
   const allowed = getAllowedOrigins();
   if (allowed.has(normalized)) return true;
 
-  // Allow exact same-host origin when behind a reverse proxy (Vercel / Cloudflare)
   const forwardedHost = req?.get('x-forwarded-host') || req?.get('host');
   if (forwardedHost) {
     const primaryHost = forwardedHost.split(',')[0].trim();
@@ -198,6 +223,7 @@ module.exports = {
   ALLOWED_IMAGE_MIMES,
   ALLOWED_IMAGE_EXT_RE,
   isSafeImageUrl,
+  parseDataImageUrl,
   hasValidImageMagicBytes,
   parseBoundedString,
   parseBoundedNumber,

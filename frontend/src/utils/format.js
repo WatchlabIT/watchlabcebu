@@ -29,8 +29,9 @@ export function getMessengerUrl(watchName = '', price = 0) {
   return `https://m.me/${pageId}`;
 }
 
-const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const DATA_IMAGE_PREFIX_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
 const SAFE_UPLOAD_PATH_RE = /^\/uploads\/[A-Za-z0-9._-]+$/;
+const SAFE_MEDIA_PATH_RE = /^\/api\/media\/(watch\/[A-Za-z0-9_-]+\/\d+|transaction\/[A-Za-z0-9_-]+)(\?v=[0-9]+)?$/;
 
 // Safely resolve image URLs (keeps /uploads relative through proxy; blocks unsafe schemes)
 export function getImageUrl(path) {
@@ -48,9 +49,21 @@ export function getImageUrl(path) {
     }
   }
 
-  // Strictly allow only safe raster image data URLs (blocks data:image/svg+xml and data:text/html)
+  // Fast O(1) prefix check for safe raster image data URLs (avoids scanning megabytes of base64 on every render)
   if (cleanPath.startsWith('data:')) {
-    return SAFE_DATA_IMAGE_RE.test(cleanPath) ? cleanPath : FALLBACK_IMAGE;
+    return DATA_IMAGE_PREFIX_RE.test(cleanPath.slice(0, 64)) ? cleanPath : FALLBACK_IMAGE;
+  }
+
+  // Safe internal binary media proxy URL
+  if (cleanPath.startsWith('/api/media/')) {
+    if (cleanPath.includes('..') || !SAFE_MEDIA_PATH_RE.test(cleanPath)) {
+      return FALLBACK_IMAGE;
+    }
+    const envUrl = import.meta.env ? import.meta.env.VITE_API_URL : null;
+    const rawApiUrl = (envUrl && envUrl.trim() !== '') ? envUrl.trim() : '';
+    if (!rawApiUrl) return cleanPath;
+    const backendOrigin = rawApiUrl.replace(/\/+$/, '').replace(/\/api$/, '');
+    return `${backendOrigin}${cleanPath}`;
   }
 
   // Allow local browser object preview URLs

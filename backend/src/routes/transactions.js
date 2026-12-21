@@ -10,6 +10,7 @@ const {
   hasValidImageMagicBytes,
   parseBoundedString
 } = require('../utils/security');
+const { serializeTransaction, resolveTransactionImageRef } = require('../utils/media');
 
 const router = express.Router();
 
@@ -41,7 +42,7 @@ function encodeVerifiedImage(file) {
 router.get('/transactions', async (req, res) => {
   try {
     const transactions = await dbOps.getAllTransactions();
-    return res.json({ count: transactions.length, transactions });
+    return res.json({ count: transactions.length, transactions: transactions.map(serializeTransaction) });
   } catch (err) {
     console.error('Error fetching transactions:', err.message);
     return res.status(500).json({ error: 'Failed to fetch featured transactions.' });
@@ -55,7 +56,7 @@ router.get('/transactions/:id', async (req, res) => {
     if (!transaction) {
       return res.status(404).json({ error: 'Transaction not found.' });
     }
-    return res.json({ transaction });
+    return res.json({ transaction: serializeTransaction(transaction) });
   } catch (err) {
     console.error('Error fetching transaction:', err.message);
     return res.status(500).json({ error: 'Failed to fetch transaction details.' });
@@ -110,7 +111,7 @@ router.post('/transactions', requireAdminAuth, csrfOriginCheck, upload.single('i
       is_featured: isFeaturedBool
     });
 
-    return res.status(201).json({ message: 'Featured transaction added successfully.', transaction: newTx });
+    return res.status(201).json({ message: 'Featured transaction added successfully.', transaction: serializeTransaction(newTx) });
   } catch (err) {
     console.error('Error creating transaction:', err.message);
     return res.status(500).json({ error: 'Failed to create featured transaction.' });
@@ -152,7 +153,7 @@ router.put('/transactions/:id', requireAdminAuth, csrfOriginCheck, upload.single
       }
       updates.image_url = encoded;
     } else if (typeof req.body?.image_url === 'string' && req.body.image_url.trim()) {
-      const candidate = req.body.image_url.trim();
+      const candidate = resolveTransactionImageRef(req.body.image_url.trim(), existing);
       if (candidate !== existing.image_url && !isSafeImageUrl(candidate)) {
         return res.status(400).json({ error: 'Invalid image URL. Only HTTPS URLs, /uploads paths, or JPG/PNG/WebP data URLs are allowed.' });
       }
@@ -164,7 +165,7 @@ router.put('/transactions/:id', requireAdminAuth, csrfOriginCheck, upload.single
     }
 
     const updatedTx = dbOps.updateTransaction(req.params.id, updates);
-    return res.json({ message: 'Featured transaction updated successfully.', transaction: updatedTx });
+    return res.json({ message: 'Featured transaction updated successfully.', transaction: serializeTransaction(updatedTx) });
   } catch (err) {
     console.error('Error updating transaction:', err.message);
     return res.status(500).json({ error: 'Failed to update transaction.' });
@@ -180,7 +181,7 @@ router.delete('/transactions/:id', requireAdminAuth, csrfOriginCheck, async (req
     }
     return res.json({
       message: 'Featured transaction deleted successfully.',
-      transaction: deleted
+      transaction: serializeTransaction(deleted)
     });
   } catch (err) {
     console.error('Error deleting transaction:', err.message);

@@ -16,6 +16,7 @@ const authRoutes = require('./routes/auth');
 const watchRoutes = require('./routes/watches');
 const transactionRoutes = require('./routes/transactions');
 const aiRoutes = require('./routes/ai');
+const mediaRoutes = require('./routes/media');
 
 const app = express();
 const PORT = process.env.PORT || 5005;
@@ -129,12 +130,30 @@ const adminWriteLimiter = makeLimiter({
   message: 'Too many admin write requests. Please slow down.'
 });
 
-// Prevent Cloudflare/browser caching of dynamic or authenticated API responses
+const mediaLimiter = makeLimiter({
+  windowMs: 60 * 1000,
+  max: 600,
+  message: 'Too many media requests. Please slow down.'
+});
+
+// Smart Cache-Control: never cache auth/admin/AI; allow brief safe edge caching on public catalog
 app.use('/api', (req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-  res.setHeader('Pragma', 'no-cache');
-  next();
-}, globalApiLimiter);
+  if (req.path.startsWith('/media/')) {
+    return mediaLimiter(req, res, next);
+  }
+  if (
+    req.path.startsWith('/auth') ||
+    req.path.startsWith('/admin') ||
+    req.path.startsWith('/ai') ||
+    req.method !== 'GET'
+  ) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+  } else {
+    res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=300');
+  }
+  return globalApiLimiter(req, res, next);
+});
 
 // Tight global body limit (2MB); authenticated batch-import sets its own 10MB parser
 const jsonParser2mb = express.json({ limit: '2mb' });
@@ -180,6 +199,7 @@ app.use('/api', (req, res, next) => {
 
 // Single canonical /api mount prefix (no duplicate unprefixed routes)
 app.use('/api/auth', authRoutes);
+app.use('/api', mediaRoutes);
 app.use('/api', watchRoutes);
 app.use('/api', transactionRoutes);
 app.use('/api', aiRoutes);
