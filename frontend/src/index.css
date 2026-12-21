@@ -695,6 +695,11 @@ img, .protected-image {
   }
 }
 
+.spin {
+  animation: dialSpinFast 0.85s linear infinite;
+  will-change: transform;
+}
+
 .maroon-skeleton {
   background: linear-gradient(90deg, rgba(127, 29, 29, 0.07) 25%, rgba(127, 29, 29, 0.2) 50%, rgba(127, 29, 29, 0.07) 75%);
   background-size: 200% 100%;
