@@ -825,11 +825,11 @@ export default function AdminDashboardPage() {
             <h1 className="admin-title">
               {activeTab === 'inventory' ? 'Inventory' : 'Featured transactions'}
             </h1>
-            <p className="admin-summary">
-              {activeTab === 'inventory'
-                ? `${summary.available} available, ${summary.soldOut} sold out, ${formatPrice(summary.totalValue)} total value`
-                : `${featuredTxCount} featured on homepage, ${transactions.length} total`}
-            </p>
+            {activeTab === 'transactions' && (
+              <p className="admin-summary">
+                {`${featuredTxCount} featured on homepage, ${transactions.length} total`}
+              </p>
+            )}
           </div>
 
           <div className="admin-header-actions">
