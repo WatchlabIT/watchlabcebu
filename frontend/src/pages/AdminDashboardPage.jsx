@@ -15,6 +15,7 @@ import { formatPrice, getImageUrl } from '../utils/format';
 import { compressImageFile } from '../utils/imageCompressor';
 import ConfirmModal from '../components/ConfirmModal';
 import ProtectedImage from '../components/ProtectedImage';
+import WatchLabLogo from '../components/WatchLabLogo';
 import { useAuth } from '../context/AuthContext';
 
 export default function AdminDashboardPage() {
@@ -752,9 +753,14 @@ export default function AdminDashboardPage() {
       {/* Left Sidebar (collapses into top bar on mobile) */}
       <aside className="admin-sidebar" aria-label="Admin navigation">
         <div className="admin-sidebar-header">
-          <h2 className="admin-brand">
-            <span>Watch Lab</span>{' '}<span>Cebu</span>
-          </h2>
+          <div className="admin-brand-lockup">
+            <div className="admin-logo-ring">
+              <WatchLabLogo size={42} />
+            </div>
+            <h2 className="admin-brand">
+              <span>Watch Lab</span>{' '}<span>Cebu</span>
+            </h2>
+          </div>
           <button
             type="button"
             className="admin-mobile-menu-btn"
