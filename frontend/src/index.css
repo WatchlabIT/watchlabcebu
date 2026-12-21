@@ -1077,6 +1077,61 @@ img, .protected-image {
   font-weight: 500;
 }
 
+/* Summary Stat Cards */
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.admin-stat-icon {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-stat-icon.is-value {
+  background: var(--maroon-gradient);
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(127, 29, 29, 0.25);
+}
+
+.admin-stat-icon.is-available {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.admin-stat-icon.is-soldout {
+  background: rgba(220, 38, 38, 0.12);
+  color: #DC2626;
+}
+
+.admin-stat-label {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--adm-muted);
+  margin-bottom: 2px;
+}
+
+.admin-stat-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--adm-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
 /* Hero Featured Card */
 .admin-hero-card {
   display: flex;
@@ -1508,6 +1563,10 @@ img, .protected-image {
 
   .admin-main {
     padding: 20px 16px 40px;
+  }
+
+  .admin-stats-grid {
+    grid-template-columns: 1fr;
   }
 
   .admin-hero-card {

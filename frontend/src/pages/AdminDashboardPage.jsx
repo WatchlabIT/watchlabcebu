@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Plus, Minus, Edit, Trash2, Package, CheckCircle2, Search, ExternalLink,
   RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
-  Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon
+  Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon,
+  DollarSign, ShoppingBag
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -179,9 +180,10 @@ export default function AdminDashboardPage() {
   // Live summary derived strictly from real watch records
   const summary = useMemo(() => {
     const available = watches.filter((w) => Number(w?.stock || 0) > 0).length;
+    const availableUnits = watches.reduce((sum, w) => sum + Math.max(0, Number(w?.stock || 0)), 0);
     const soldOut = watches.filter((w) => Number(w?.stock || 0) <= 0).length;
     const totalValue = watches.reduce((sum, w) => sum + Number(w?.price || 0) * Math.max(0, Number(w?.stock || 0)), 0);
-    return { available, soldOut, totalValue };
+    return { available, availableUnits, soldOut, totalValue };
   }, [watches]);
 
   const isWatchFeatured = (w) =>
@@ -951,6 +953,45 @@ export default function AdminDashboardPage() {
         {/* TAB 1: INVENTORY */}
         {activeTab === 'inventory' && (
           <>
+            {/* Summary Stat Cards */}
+            <section className="admin-stats-grid" aria-label="Inventory summary metrics">
+              <div className="admin-card admin-stat-card">
+                <div className="admin-stat-icon is-value" aria-hidden="true">
+                  <DollarSign size={22} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="admin-stat-label">Total portfolio value</div>
+                  <div className="admin-stat-value">
+                    {loading ? '—' : formatPrice(summary.totalValue)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="admin-card admin-stat-card">
+                <div className="admin-stat-icon is-available" aria-hidden="true">
+                  <Package size={22} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="admin-stat-label">Available watches</div>
+                  <div className="admin-stat-value">
+                    {loading ? '—' : `${summary.availableUnits} ${summary.availableUnits === 1 ? 'Unit' : 'Units'}`}
+                  </div>
+                </div>
+              </div>
+
+              <div className="admin-card admin-stat-card">
+                <div className="admin-stat-icon is-soldout" aria-hidden="true">
+                  <ShoppingBag size={22} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="admin-stat-label">Sold out watches</div>
+                  <div className="admin-stat-value">
+                    {loading ? '—' : `${summary.soldOut} ${summary.soldOut === 1 ? 'Watch' : 'Watches'}`}
+                  </div>
+                </div>
+              </div>
+            </section>
+
             {/* Homepage Hero Panel */}
             <section className="admin-card admin-hero-card" aria-label="Homepage featured watch">
               <div className="admin-hero-main">
