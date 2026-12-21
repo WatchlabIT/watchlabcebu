@@ -1282,7 +1282,7 @@ export default function AdminDashboardPage() {
                   const isFeatured = tx.is_featured ?? true;
                   return (
                     <article key={tx.id} className="admin-tx-card">
-                      <div style={{ position: 'relative', width: '100%', height: '210px', background: '#1D1819' }}>
+                      <div style={{ position: 'relative', width: '100%', height: '210px', background: '#111827' }}>
                         <ProtectedImage
                           src={getImageUrl(tx.image_url || tx.image)}
                           alt={tx.title}
@@ -1313,7 +1313,7 @@ export default function AdminDashboardPage() {
                             top: '10px',
                             left: '10px',
                             minHeight: '34px',
-                            background: isFeatured ? '#6E1A1E' : 'rgba(29, 24, 25, 0.72)',
+                            background: isFeatured ? 'var(--maroon-gradient)' : 'rgba(17, 24, 39, 0.72)',
                             color: '#FFFFFF',
                             border: 'none',
                             padding: '4px 10px',
@@ -1904,7 +1904,7 @@ export default function AdminDashboardPage() {
           <div className="admin-modal" style={{ maxWidth: '820px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileSpreadsheet size={22} color="#6E1A1E" aria-hidden="true" />
+                <FileSpreadsheet size={22} color="var(--maroon-primary)" aria-hidden="true" />
                 <h2 id="import-modal-title" className="admin-modal-title">
                   Import Watches from Excel
                 </h2>
@@ -1990,7 +1990,7 @@ export default function AdminDashboardPage() {
               <div className="admin-table-scroll" style={{ border: '1px solid var(--adm-border)', borderRadius: '8px', background: '#FFFFFF' }}>
                 <table style={{ width: '100%', minWidth: '680px', fontSize: '0.78rem', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
-                    <tr style={{ background: '#F5F4F3', borderBottom: '1px solid var(--adm-border)', whiteSpace: 'nowrap' }}>
+                    <tr style={{ background: 'var(--bg-light)', borderBottom: '1px solid var(--adm-border)', whiteSpace: 'nowrap' }}>
                       <th style={{ padding: '8px 10px' }}>Name *</th>
                       <th style={{ padding: '8px 10px' }}>Brand *</th>
                       <th style={{ padding: '8px 10px' }}>Price *</th>
@@ -2039,7 +2039,7 @@ export default function AdminDashboardPage() {
                 background: '#FFFFFF'
               }}
             >
-              <FileSpreadsheet size={32} color="#6E1A1E" style={{ marginBottom: '8px' }} aria-hidden="true" />
+              <FileSpreadsheet size={32} color="var(--maroon-primary)" style={{ marginBottom: '8px' }} aria-hidden="true" />
               <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--adm-text)', marginBottom: '4px' }}>
                 Select Excel File to Upload
               </div>
