@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Minus, Edit, Trash2, Package, CheckCircle2, AlertOctagon, DollarSign, Search, ExternalLink, RefreshCw, Sparkles, Upload, X, ShieldCheck, MapPin, ShoppingBag, Star, ChevronDown, Image as ImageIcon, AlertCircle, Download, FileSpreadsheet, LogOut } from 'lucide-react';
+import {
+  Plus, Minus, Edit, Trash2, Package, CheckCircle2, Search, ExternalLink,
+  RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
+  Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon
+} from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { fetchWatches, fetchAdminStats, deleteWatch as apiDeleteWatch, createWatch, updateWatch, batchImportWatches, fetchTransactions, createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction } from '../utils/api';
+import {
+  fetchWatches, fetchAdminStats, deleteWatch as apiDeleteWatch,
+  createWatch, updateWatch, batchImportWatches, fetchTransactions,
+  createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction
+} from '../utils/api';
 import { formatPrice, getImageUrl } from '../utils/format';
 import { compressImageFile } from '../utils/imageCompressor';
 import ConfirmModal from '../components/ConfirmModal';
@@ -12,21 +20,32 @@ import { useAuth } from '../context/AuthContext';
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-
-  const [stats, setStats] = useState({
-    totalWatches: 0,
-    availableStock: 0,
-    soldOutCount: 0,
-    totalValue: 0
-  });
 
   const [watches, setWatches] = useState([]);
+  const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [loadError, setLoadError] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Dropdown & Modal States
+  // Navigation & Responsive Sidebar State
+  const [activeTab, setActiveTab] = useState('inventory'); // 'inventory' | 'transactions'
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  // Table Filters
+  const [search, setSearch] = useState('');
+  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'available' | 'soldout'
+
+  // Menus (Add Dropdown & Per-Row Actions Popover)
   const [showAddDropdown, setShowAddDropdown] = useState(false);
+  const [openMenuWatch, setOpenMenuWatch] = useState(null); // { id, top, right }
+  const addDropdownRef = useRef(null);
+  const menuContainerRef = useRef(null);
+
+  // Stock & Hero Mutation States
+  const [updatingStockId, setUpdatingStockId] = useState(null);
+  const [updatingHeroId, setUpdatingHeroId] = useState(null);
 
   // Watch Form Modal State
   const [showWatchModal, setShowWatchModal] = useState(false);
@@ -45,7 +64,110 @@ export default function AdminDashboardPage() {
   const [savingWatch, setSavingWatch] = useState(false);
   const [watchError, setWatchError] = useState(null);
 
+  // Transaction Form Modal State
+  const [showTxModal, setShowTxModal] = useState(false);
+  const [editingTx, setEditingTx] = useState(null);
+  const [txTitle, setTxTitle] = useState('');
+  const [txSubtitle, setTxSubtitle] = useState('');
+  const [txLocation, setTxLocation] = useState('Cebu City');
+  const [txCategory, setTxCategory] = useState('Meetups');
+  const [txBadge, setTxBadge] = useState('In-Person Meetup');
+  const [txNote, setTxNote] = useState('');
+  const [txImageUrl, setTxImageUrl] = useState('');
+  const [txImageFile, setTxImageFile] = useState(null);
+  const [txImagePreview, setTxImagePreview] = useState('');
+  const [savingTx, setSavingTx] = useState(false);
+  const [txError, setTxError] = useState(null);
+
+  // Excel Import State
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState(null);
+  const [importSuccess, setImportSuccess] = useState(null);
+
+  // Delete Modals State
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleteName, setDeleteName] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const [deleteTxId, setDeleteTxId] = useState(null);
+  const [deleteTxTitle, setDeleteTxTitle] = useState('');
+  const [deletingTx, setDeletingTx] = useState(false);
+
   const brandOptions = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer', 'Other'];
+
+  // Close menus on outside click, Escape key, or scroll/resize
+  useEffect(() => {
+    const handlePointerDown = (e) => {
+      if (addDropdownRef.current && !addDropdownRef.current.contains(e.target)) {
+        setShowAddDropdown(false);
+      }
+      if (openMenuWatch !== null && (!menuContainerRef.current || !menuContainerRef.current.contains(e.target))) {
+        setOpenMenuWatch(null);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowAddDropdown(false);
+        setOpenMenuWatch(null);
+        setMobileNavOpen(false);
+        setShowWatchModal(false);
+        setShowTxModal(false);
+        setShowImportModal(false);
+      }
+    };
+    const handleViewportChange = () => {
+      setOpenMenuWatch(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [openMenuWatch]);
+
+  const loadData = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [, watchesRes, txRes] = await Promise.all([
+        fetchAdminStats().catch(() => null),
+        fetchWatches(),
+        fetchTransactions()
+      ]);
+      if (watchesRes && Array.isArray(watchesRes.watches)) {
+        setWatches(watchesRes.watches);
+      } else {
+        setWatches([]);
+      }
+      if (txRes && Array.isArray(txRes.transactions)) {
+        setTransactions(txRes.transactions.filter((t) => t && (t.title || t.image_url || t.image)));
+      } else {
+        setTransactions([]);
+      }
+    } catch (err) {
+      console.error('Error loading dashboard data:', err);
+      setLoadError(err.message || 'Unable to load inventory data. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRefreshData = async () => {
+    setRefreshing(true);
+    setActionError(null);
+    await loadData();
+    setRefreshing(false);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const handleLogout = async () => {
     setShowLogoutConfirm(false);
@@ -53,13 +175,65 @@ export default function AdminDashboardPage() {
     navigate('/');
   };
 
-  // Excel Import & Export States
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState(null);
-  const [importSuccess, setImportSuccess] = useState(null);
+  // Live summary derived strictly from real watch records
+  const summary = useMemo(() => {
+    const available = watches.filter((w) => Number(w?.stock || 0) > 0).length;
+    const soldOut = watches.filter((w) => Number(w?.stock || 0) <= 0).length;
+    const totalValue = watches.reduce((sum, w) => sum + Number(w?.price || 0) * Math.max(0, Number(w?.stock || 0)), 0);
+    return { available, soldOut, totalValue };
+  }, [watches]);
 
-  // Reliable browser blob download for Excel/CSV files
+  const isWatchFeatured = (w) =>
+    w && (w.is_featured === true || w.is_featured === 'true' || w.is_featured === 'TRUE' || w.is_featured === 1);
+
+  const featuredTxCount = useMemo(
+    () => transactions.filter((t) => t && t.is_featured !== false).length,
+    [transactions]
+  );
+
+  const isAllowedImageInput = (val) => {
+    const trimmed = String(val || '').trim();
+    return (
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('/api/media/') ||
+      trimmed.startsWith('/uploads/') ||
+      trimmed.startsWith('data:image/')
+    );
+  };
+
+  const featuredWatch = useMemo(
+    () => watches.find((w) => isWatchFeatured(w)) || null,
+    [watches]
+  );
+
+  const filteredWatches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return watches
+      .filter((w) => {
+        if (!w) return false;
+        const stockNum = Number(w.stock || 0);
+        if (stockFilter === 'available' && stockNum <= 0) return false;
+        if (stockFilter === 'soldout' && stockNum > 0) return false;
+        if (!q) return true;
+        return (
+          String(w.name || '').toLowerCase().includes(q) ||
+          String(w.brand || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+  }, [watches, search, stockFilter]);
+
+  const hasActiveFilters = search.trim() !== '' || stockFilter !== 'all';
+
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on export
+  const sanitizeSpreadsheetCell = (value) => {
+    if (typeof value !== 'string') return value;
+    if (/^[=+\-@\t\r]/.test(value)) {
+      return `'${value}`;
+    }
+    return value;
+  };
+
   const triggerExcelDownload = (workbook, fileName) => {
     try {
       const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
@@ -88,24 +262,14 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on export
-  const sanitizeSpreadsheetCell = (value) => {
-    if (typeof value !== 'string') return value;
-    if (/^[=+\-@\t\r]/.test(value)) {
-      return `'${value}`;
-    }
-    return value;
-  };
-
   const handleExportExcel = () => {
     if (!watches || watches.length === 0) {
-      alert('No watch inventory data available to export.');
+      setActionError('No watch inventory data available to export.');
       return;
     }
-
+    setActionError(null);
     const sortedWatches = [...watches].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-
-    const exportRows = sortedWatches.map(w => ({
+    const exportRows = sortedWatches.map((w) => ({
       'ID': w.id,
       'Name': sanitizeSpreadsheetCell(w.name || ''),
       'Brand': sanitizeSpreadsheetCell(w.brand || ''),
@@ -114,7 +278,7 @@ export default function AdminDashboardPage() {
       'Condition': sanitizeSpreadsheetCell(w.condition || 'Brand New'),
       'Gender': sanitizeSpreadsheetCell(w.gender || 'Unisex'),
       'Description': sanitizeSpreadsheetCell(w.description || ''),
-      'Featured': w.is_featured ? 'Yes' : 'No',
+      'Featured': isWatchFeatured(w) ? 'Yes' : 'No',
       'Created At': sanitizeSpreadsheetCell(w.created_at || '')
     }));
 
@@ -185,12 +349,11 @@ export default function AdminDashboardPage() {
         throw new Error('The selected Excel file contains no data rows.');
       }
 
-      // Parse standard horizontal rows
-      const parsedItems = jsonRows.map(row => {
+      const parsedItems = jsonRows.map((row) => {
         const getVal = (keys) => {
           for (const k of Object.keys(row)) {
             const cleanK = k.trim().toLowerCase();
-            if (keys.some(target => cleanK === target.toLowerCase())) {
+            if (keys.some((target) => cleanK === target.toLowerCase())) {
               return row[k];
             }
           }
@@ -210,13 +373,12 @@ export default function AdminDashboardPage() {
         };
       });
 
-      let validItems = parsedItems.filter(item => item.name && item.brand && !isNaN(item.price) && item.price > 0);
+      const validItems = parsedItems.filter((item) => item.name && item.brand && !isNaN(item.price) && item.price > 0);
 
-      // Fallback: If horizontal rows gave 0 items, check if sheet was transposed vertically (headers in column A)
       if (validItems.length === 0) {
         const rawMatrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
         if (Array.isArray(rawMatrix) && rawMatrix.length > 0) {
-          const colCount = Math.max(...rawMatrix.map(r => Array.isArray(r) ? r.length : 0));
+          const colCount = Math.max(...rawMatrix.map((r) => (Array.isArray(r) ? r.length : 0)));
           for (let c = 1; c < colCount; c++) {
             const itemObj = {};
             for (let r = 0; r < rawMatrix.length; r++) {
@@ -225,7 +387,6 @@ export default function AdminDashboardPage() {
               const val = rowArr[c];
               if (key && val !== undefined) itemObj[key] = val;
             }
-
             const name = itemObj['name'] || itemObj['watch name'] || itemObj['title'] || '';
             const brand = itemObj['brand'] || itemObj['make'] || '';
             const price = Number(itemObj['price'] || itemObj['price (php)'] || 0);
@@ -258,87 +419,78 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Delete watch modal state
-  const [deleteId, setDeleteId] = useState(null);
-  const [deleteName, setDeleteName] = useState('');
-  const [deleting, setDeleting] = useState(false);
-
-  // Navigation Tab State
-  const [activeTab, setActiveTab] = useState('inventory'); // 'inventory' | 'transactions'
-  const [transactions, setTransactions] = useState([]);
-
-  // Transaction Form Modal State
-  const [showTxModal, setShowTxModal] = useState(false);
-  const [editingTx, setEditingTx] = useState(null);
-  const [txTitle, setTxTitle] = useState('');
-  const [txSubtitle, setTxSubtitle] = useState('');
-  const [txLocation, setTxLocation] = useState('Cebu City');
-  const [txCategory, setTxCategory] = useState('Meetups');
-  const [txBadge, setTxBadge] = useState('In-Person Meetup');
-  const [txNote, setTxNote] = useState('');
-  const [txImageUrl, setTxImageUrl] = useState('');
-  const [txImageFile, setTxImageFile] = useState(null);
-  const [txImagePreview, setTxImagePreview] = useState('');
-  const [savingTx, setSavingTx] = useState(false);
-
-  // Delete Transaction State
-  const [deleteTxId, setDeleteTxId] = useState(null);
-  const [deleteTxTitle, setDeleteTxTitle] = useState('');
-  const [deletingTx, setDeletingTx] = useState(false);
-
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [statsRes, watchesRes, txRes] = await Promise.all([
-        fetchAdminStats(),
-        fetchWatches(),
-        fetchTransactions()
-      ]);
-      if (statsRes && statsRes.stats) setStats(statsRes.stats);
-      if (watchesRes && watchesRes.watches) setWatches(watchesRes.watches);
-      if (txRes && txRes.transactions) {
-        setTransactions(txRes.transactions.filter(t => t && (t.title || t.image_url || t.image)));
-      }
-    } catch (err) {
-      console.error('Error loading dashboard data:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRefreshData = async () => {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
+  // Single-hero toggle: starring a watch replaces any previously starred watch
   const handleToggleFeaturedWatch = async (watch) => {
+    if (updatingHeroId !== null) return;
+    setActionError(null);
+
+    const currentlyFeatured = isWatchFeatured(watch);
+    const previousWatches = watches;
+    const targetIdStr = String(watch.id).trim();
+    const otherFeatured = watches.filter((w) => String(w.id).trim() !== targetIdStr && isWatchFeatured(w));
+
+    setUpdatingHeroId(watch.id);
+
+    // Optimistic update
+    setWatches((prev) =>
+      prev.map((w) => {
+        if (String(w.id).trim() === targetIdStr) {
+          return { ...w, is_featured: !currentlyFeatured };
+        }
+        if (!currentlyFeatured && isWatchFeatured(w)) {
+          return { ...w, is_featured: false };
+        }
+        return w;
+      })
+    );
+
     try {
-      const nextFeatured = !watch.is_featured;
-      await updateWatch(watch.id, { is_featured: nextFeatured });
-      setWatches(prev => prev.map(w => (
-        (Number(w.id) === Number(watch.id) || String(w.id).trim() === String(watch.id).trim())
-          ? { ...w, is_featured: nextFeatured }
-          : w
-      )));
+      const requests = [updateWatch(watch.id, { is_featured: !currentlyFeatured })];
+      if (!currentlyFeatured) {
+        for (const other of otherFeatured) {
+          requests.push(updateWatch(other.id, { is_featured: false }));
+        }
+      }
+      await Promise.all(requests);
     } catch (err) {
-      alert('Failed to update hero featured status: ' + err.message);
+      setWatches(previousWatches);
+      setActionError('Failed to update homepage featured watch: ' + (err.message || 'Server error'));
+    } finally {
+      setUpdatingHeroId(null);
     }
   };
 
   const handleToggleFeaturedTx = async (tx) => {
+    setActionError(null);
     try {
       const nextFeatured = !(tx.is_featured ?? true);
       await updateTransaction(tx.id, { is_featured: nextFeatured });
-      setTransactions(prev => prev.map(t => (t.id === tx.id ? { ...t, is_featured: nextFeatured } : t)));
+      setTransactions((prev) => prev.map((t) => (t.id === tx.id ? { ...t, is_featured: nextFeatured } : t)));
     } catch (err) {
-      alert('Failed to update featured transaction status: ' + err.message);
+      setActionError('Failed to update featured transaction status: ' + (err.message || 'Server error'));
+    }
+  };
+
+  // Quick Stock Adjustment Handler (- / + buttons, clamped at >= 0)
+  const handleStockChange = async (watch, delta) => {
+    const currentStock = Number(watch.stock || 0);
+    const newStock = Math.max(0, currentStock + delta);
+    if (newStock === currentStock) return;
+
+    setActionError(null);
+    setUpdatingStockId(watch.id);
+    const previousWatches = watches;
+
+    setWatches((prev) => prev.map((w) => (w.id === watch.id ? { ...w, stock: newStock } : w)));
+
+    try {
+      await updateWatch(watch.id, { stock: newStock });
+    } catch (err) {
+      console.error('Failed to update stock:', err);
+      setWatches(previousWatches);
+      setActionError('Failed to update stock: ' + (err.message || 'Server error'));
+    } finally {
+      setUpdatingStockId(null);
     }
   };
 
@@ -346,7 +498,7 @@ export default function AdminDashboardPage() {
   const handleOpenAddWatch = () => {
     setEditingWatch(null);
     setWatchName('');
-    setWatchBrand('Rolex');
+    setWatchBrand('Seiko');
     setWatchCustomBrand('');
     setWatchGender('Unisex');
     setWatchPrice('');
@@ -361,6 +513,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleOpenEditWatch = (watch) => {
+    setOpenMenuWatch(null);
     setEditingWatch(watch);
     setWatchName(watch.name || '');
     if (brandOptions.includes(watch.brand)) {
@@ -400,8 +553,14 @@ export default function AdminDashboardPage() {
     ];
 
     for (const item of brandMap) {
-      if (item.targets.some(target => lower.includes(target))) {
-        setWatchBrand(item.key);
+      if (item.targets.some((target) => lower.includes(target))) {
+        if (brandOptions.includes(item.key)) {
+          setWatchBrand(item.key);
+          setWatchCustomBrand('');
+        } else {
+          setWatchBrand('Other');
+          setWatchCustomBrand(item.key);
+        }
         break;
       }
     }
@@ -425,13 +584,19 @@ export default function AdminDashboardPage() {
       return;
     }
 
+    if (!watchImageFile && !isAllowedImageInput(watchImageUrlInput)) {
+      setWatchError('Image URL must start with https:// (or keep the existing uploaded photo).');
+      setSavingWatch(false);
+      return;
+    }
+
     try {
       const formData = new FormData();
       formData.append('name', watchName);
       formData.append('brand', finalBrand);
       formData.append('gender', watchGender);
       formData.append('price', watchPrice);
-      formData.append('stock', watchStock);
+      formData.append('stock', String(Math.max(0, Number(watchStock || 0))));
       formData.append('condition', watchCondition);
       formData.append('description', watchDescription);
 
@@ -468,6 +633,7 @@ export default function AdminDashboardPage() {
     setTxImageUrl('');
     setTxImageFile(null);
     setTxImagePreview('');
+    setTxError(null);
     setShowTxModal(true);
   };
 
@@ -482,12 +648,19 @@ export default function AdminDashboardPage() {
     setTxImageUrl(tx.image_url || tx.image || '');
     setTxImagePreview(getImageUrl(tx.image_url || tx.image));
     setTxImageFile(null);
+    setTxError(null);
     setShowTxModal(true);
   };
 
   const handleSaveTransaction = async (e) => {
     e.preventDefault();
     setSavingTx(true);
+    setTxError(null);
+    if (!txImageFile && txImageUrl && !isAllowedImageInput(txImageUrl)) {
+      setTxError('Image URL must start with https:// (or keep the existing uploaded photo).');
+      setSavingTx(false);
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append('title', txTitle);
@@ -512,9 +685,39 @@ export default function AdminDashboardPage() {
       setShowTxModal(false);
       await loadData();
     } catch (err) {
-      alert(err.message || 'Failed to save transaction.');
+      setTxError(err.message || 'Failed to save transaction.');
     } finally {
       setSavingTx(false);
+    }
+  };
+
+  // Delete Handlers
+  const handleDeleteClick = (watch) => {
+    setOpenMenuWatch(null);
+    setDeleteId(watch.id);
+    setDeleteName(watch.name);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
+    setActionError(null);
+    const targetId = deleteId;
+    const previousWatches = watches;
+    setDeleteId(null);
+
+    setWatches((prev) =>
+      prev.filter((w) => Number(w.id) !== Number(targetId) && String(w.id).trim() !== String(targetId).trim())
+    );
+
+    try {
+      await apiDeleteWatch(targetId);
+      await loadData();
+    } catch (err) {
+      setWatches(previousWatches);
+      setActionError(err.message || 'Failed to delete watch.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -526,789 +729,698 @@ export default function AdminDashboardPage() {
   const handleConfirmDeleteTx = async () => {
     if (!deleteTxId) return;
     setDeletingTx(true);
+    setActionError(null);
     try {
       await apiDeleteTransaction(deleteTxId);
       setDeleteTxId(null);
       await loadData();
     } catch (err) {
-      alert(err.message || 'Failed to delete transaction.');
+      setActionError(err.message || 'Failed to delete transaction.');
     } finally {
       setDeletingTx(false);
     }
   };
 
-  const handleDeleteClick = (watch) => {
-    setDeleteId(watch.id);
-    setDeleteName(watch.name);
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    setMobileNavOpen(false);
+    setOpenMenuWatch(null);
   };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteId) return;
-    setDeleting(true);
-    const targetId = deleteId;
-    setDeleteId(null);
-
-    // Optimistically remove deleted watch and recalculate stats from remaining watches
-    setWatches(prev => {
-      const remaining = prev.filter(w => Number(w.id) !== Number(targetId) && String(w.id).trim() !== String(targetId).trim());
-      const available = remaining.reduce((sum, w) => sum + (w.stock > 0 ? Number(w.stock) : 0), 0);
-      const soldOut = remaining.filter(w => Number(w.stock) === 0).length;
-      const totalVal = remaining.reduce((sum, w) => sum + (Number(w.price || 0) * Number(w.stock || 0)), 0);
-      setStats({
-        totalWatches: remaining.length,
-        availableStock: available,
-        soldOutCount: soldOut,
-        totalValue: totalVal
-      });
-      return remaining;
-    });
-
-    try {
-      await apiDeleteWatch(targetId);
-      await loadData();
-    } catch (err) {
-      alert(err.message || 'Failed to delete watch.');
-      await loadData();
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  // Quick Stock Adjustment Handler (+ / - buttons)
-  const [updatingStockId, setUpdatingStockId] = useState(null);
-
-  const handleStockChange = async (watch, delta) => {
-    const currentStock = Number(watch.stock || 0);
-    const newStock = Math.max(0, currentStock + delta);
-    if (newStock === currentStock) return;
-
-    setUpdatingStockId(watch.id);
-
-    // Optimistic UI update for instant feedback
-    setWatches(prevWatches =>
-      prevWatches.map(w => (w.id === watch.id ? { ...w, stock: newStock } : w))
-    );
-
-    // Recalculate stats optimistically
-    setStats(prev => {
-      const stockDelta = newStock - currentStock;
-      const isNowSoldOut = newStock === 0 && currentStock > 0;
-      const wasSoldOut = currentStock === 0 && newStock > 0;
-      return {
-        ...prev,
-        availableStock: Math.max(0, prev.availableStock + stockDelta),
-        soldOutCount: Math.max(0, prev.soldOutCount + (isNowSoldOut ? 1 : 0) - (wasSoldOut ? 1 : 0)),
-        totalValue: Math.max(0, prev.totalValue + (Number(watch.price || 0) * stockDelta))
-      };
-    });
-
-    try {
-      await updateWatch(watch.id, { stock: newStock });
-    } catch (err) {
-      console.error('Failed to update stock:', err);
-      await loadData();
-      alert('Failed to update stock: ' + (err.message || 'Server error'));
-    } finally {
-      setUpdatingStockId(null);
-    }
-  };
-
-  const filteredWatches = watches
-    .filter(w =>
-      w.name.toLowerCase().includes(search.toLowerCase()) ||
-      w.brand.toLowerCase().includes(search.toLowerCase())
-    )
-    .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-
-  if (loading) {
-    return (
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '60px 24px', textAlign: 'center' }}>
-        <div className="spin" style={{ width: '40px', height: '40px', border: '3px solid var(--border-subtle)', borderTopColor: 'var(--maroon-primary)', borderRadius: '50%', margin: '0 auto 16px' }} />
-        <div style={{ color: 'var(--text-muted)', fontSize: '0.95rem', fontWeight: 600 }}>Loading WatchLab Catalog & Analytics...</div>
-      </div>
-    );
-  }
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 24px' }}>
-      {/* Header */}
-      <div style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '20px',
-        marginBottom: '32px'
-      }}>
-        <div>
-          <h1 style={{
-            fontSize: '2rem',
-            fontWeight: 800,
-            color: 'var(--text-primary)',
-            letterSpacing: '-0.02em',
-            margin: 0
-          }}>
-            Watch Lab Cebu Admin
-          </h1>
-          <p style={{
-            fontSize: '0.9rem',
-            color: 'var(--text-muted)',
-            marginTop: '4px'
-          }}>
-            Manage inventory listings, update stock levels, and feature client transactions.
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+    <div className="admin-shell">
+      {/* Left Sidebar (collapses into top bar on mobile) */}
+      <aside className="admin-sidebar" aria-label="Admin navigation">
+        <div className="admin-sidebar-header">
+          <h2 className="admin-brand">
+            <span>Watch Lab</span>{' '}<span>Cebu</span>
+          </h2>
           <button
             type="button"
-            onClick={handleRefreshData}
-            disabled={refreshing}
-            className="btn btn-secondary"
-            style={{
-              padding: '12px 20px',
-              fontSize: '0.92rem',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              border: '1px solid var(--border-subtle)',
-              background: '#FFFFFF'
-            }}
-            title="Refresh latest inventory & transactions"
+            className="admin-mobile-menu-btn"
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen((prev) => !prev)}
           >
-            <RefreshCw size={18} className={refreshing ? 'spin' : ''} color="var(--maroon-primary)" />
-            {refreshing ? 'Refreshing...' : 'Refresh Catalog'}
+            {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
+
+        <nav className={`admin-nav ${mobileNavOpen ? 'is-open' : ''}`}>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'inventory' ? 'active' : ''}`}
+            aria-current={activeTab === 'inventory' ? 'page' : undefined}
+            onClick={() => selectTab('inventory')}
+          >
+            <span>Inventory</span>
           </button>
 
-          {/* Add Dropdown Menu */}
-          <div style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'transactions' ? 'active' : ''}`}
+            aria-current={activeTab === 'transactions' ? 'page' : undefined}
+            onClick={() => selectTab('transactions')}
+          >
+            <span>
+              Featured transactions
+              <span className="admin-nav-count"> ({transactions.length})</span>
+            </span>
+          </button>
+
+          <Link
+            to="/"
+            className="admin-nav-item"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <span>View website</span>
+          </Link>
+
+          <button
+            type="button"
+            className="admin-nav-item admin-nav-logout"
+            onClick={() => {
+              setMobileNavOpen(false);
+              setShowLogoutConfirm(true);
+            }}
+          >
+            <span>Log out</span>
+          </button>
+        </nav>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="admin-main">
+        {/* Page Header */}
+        <header className="admin-header">
+          <div>
+            <h1 className="admin-title">
+              {activeTab === 'inventory' ? 'Inventory' : 'Featured transactions'}
+            </h1>
+            <p className="admin-summary">
+              {activeTab === 'inventory'
+                ? `${summary.available} available, ${summary.soldOut} sold out, ${formatPrice(summary.totalValue)} total value`
+                : `${featuredTxCount} featured on homepage, ${transactions.length} total`}
+            </p>
+          </div>
+
+          <div className="admin-header-actions">
             <button
               type="button"
-              onClick={() => setShowAddDropdown(!showAddDropdown)}
-              className="btn btn-maroon"
-              style={{
-                padding: '12px 24px',
-                fontSize: '0.95rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                borderRadius: '30px'
-              }}
+              onClick={handleRefreshData}
+              disabled={refreshing || loading}
+              className="admin-btn admin-btn-secondary"
+              title="Refresh latest inventory and transactions"
             >
-              <Plus size={18} /> Add <ChevronDown size={16} style={{ transition: 'transform 0.2s', transform: showAddDropdown ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+              <RefreshCw size={16} className={refreshing ? 'spin' : ''} aria-hidden="true" />
+              <span>{refreshing ? 'Refreshing...' : 'Refresh catalog'}</span>
             </button>
 
-            {showAddDropdown && (
-              <>
-                <div
-                  onClick={() => setShowAddDropdown(false)}
-                  style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }}
+            <button
+              type="button"
+              onClick={() => {
+                setImportError(null);
+                setImportSuccess(null);
+                setShowImportModal(true);
+              }}
+              className="admin-btn admin-btn-secondary"
+            >
+              <span>Import Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="admin-btn admin-btn-secondary"
+            >
+              <span>Export Excel</span>
+            </button>
+
+            <div className="admin-dropdown-wrap" ref={addDropdownRef}>
+              <button
+                type="button"
+                className="admin-btn admin-btn-primary"
+                aria-expanded={showAddDropdown}
+                aria-haspopup="menu"
+                onClick={() => setShowAddDropdown((prev) => !prev)}
+              >
+                <Plus size={16} aria-hidden="true" />
+                <span>Add</span>
+                <ChevronDown
+                  size={15}
+                  aria-hidden="true"
+                  style={{
+                    transition: 'transform 0.15s ease',
+                    transform: showAddDropdown ? 'rotate(180deg)' : 'rotate(0deg)'
+                  }}
                 />
-                <div style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  right: 0,
-                  background: '#FFFFFF',
-                  borderRadius: '16px',
-                  boxShadow: '0 12px 35px rgba(0,0,0,0.15)',
-                  border: '1px solid var(--border-subtle)',
-                  padding: '8px',
-                  minWidth: '240px',
-                  zIndex: 1000,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px',
-                  animation: 'fadeIn 0.2s ease'
-                }}>
+              </button>
+
+              {showAddDropdown && (
+                <div className="admin-popover" role="menu">
                   <button
                     type="button"
+                    role="menuitem"
+                    className="admin-popover-item"
                     onClick={() => {
                       setShowAddDropdown(false);
                       handleOpenAddWatch();
                     }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '12px 16px',
-                      fontSize: '0.88rem',
-                      fontWeight: 700,
-                      color: 'var(--text-primary)',
-                      background: 'transparent',
-                      border: 'none',
-                      width: '100%',
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      borderRadius: '10px',
-                      transition: 'background 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = '#F3F4F6'}
-                    onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                   >
-                    <Package size={16} color="var(--maroon-primary)" /> Add New Watch
+                    <Package size={16} aria-hidden="true" />
+                    <span>Add New Watch</span>
                   </button>
-
                   <button
                     type="button"
+                    role="menuitem"
+                    className="admin-popover-item"
                     onClick={() => {
                       setShowAddDropdown(false);
                       handleOpenAddTx();
                     }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '12px 16px',
-                      fontSize: '0.88rem',
-                      fontWeight: 700,
-                      color: 'var(--text-primary)',
-                      background: 'transparent',
-                      border: 'none',
-                      width: '100%',
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      borderRadius: '10px',
-                      transition: 'background 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = '#F3F4F6'}
-                    onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                   >
-                    <Sparkles size={16} color="var(--maroon-primary)" /> Add Featured Transaction
+                    <Sparkles size={16} aria-hidden="true" />
+                    <span>Add Featured Transaction</span>
                   </button>
                 </div>
-              </>
-            )}
-          </div>
-
-          {/* Logout Button */}
-          <button
-            type="button"
-            onClick={() => setShowLogoutConfirm(true)}
-            className="btn btn-secondary"
-            style={{
-              padding: '12px 20px',
-              fontSize: '0.92rem',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              borderRadius: '30px',
-              border: '1px solid #FECACA',
-              background: '#FEF2F2',
-              color: '#DC2626',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#DC2626';
-              e.currentTarget.style.color = '#FFFFFF';
-              e.currentTarget.style.borderColor = '#DC2626';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = '#FEF2F2';
-              e.currentTarget.style.color = '#DC2626';
-              e.currentTarget.style.borderColor = '#FECACA';
-            }}
-            title="Log out of Admin Dashboard"
-          >
-            <LogOut size={17} />
-            <span>Logout</span>
-          </button>
-        </div>
-      </div>
-
-
-
-      {/* Stats Section */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-        gap: '20px',
-        marginBottom: '32px'
-      }}>
-        <div className="glass-card" style={{ padding: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '12px',
-            background: 'var(--maroon-gradient)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#FFFFFF'
-          }}>
-            <DollarSign size={24} />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Total Portfolio Value</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>{formatPrice(stats.totalValue)}</div>
-          </div>
-        </div>
-
-        <div className="glass-card" style={{ padding: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '12px',
-            background: 'rgba(16, 185, 129, 0.15)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#10B981'
-          }}>
-            <Package size={24} />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Available Watches</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>{stats.availableStock} Units</div>
-          </div>
-        </div>
-
-        <div className="glass-card" style={{ padding: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '12px',
-            background: 'rgba(239, 68, 68, 0.15)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#F87171'
-          }}>
-            <ShoppingBag size={24} />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Sold Out Listings</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>{stats.soldOutCount} Watches</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: '12px', marginBottom: '28px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '16px', flexWrap: 'wrap' }}>
-        <button
-          onClick={() => setActiveTab('inventory')}
-          className="btn"
-          style={{
-            padding: '12px 24px',
-            fontSize: '0.95rem',
-            borderRadius: '25px',
-            background: activeTab === 'inventory' ? 'var(--maroon-gradient)' : '#FFFFFF',
-            color: activeTab === 'inventory' ? '#FFFFFF' : 'var(--text-primary)',
-            border: activeTab === 'inventory' ? 'none' : '1px solid #D1D5DB',
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <Package size={18} /> Watch Collection Inventory ({watches.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('transactions')}
-          className="btn"
-          style={{
-            padding: '12px 24px',
-            fontSize: '0.95rem',
-            borderRadius: '25px',
-            background: activeTab === 'transactions' ? 'var(--maroon-gradient)' : '#FFFFFF',
-            color: activeTab === 'transactions' ? '#FFFFFF' : 'var(--text-primary)',
-            border: activeTab === 'transactions' ? 'none' : '1px solid #D1D5DB',
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <Sparkles size={18} /> Featured Transactions ({transactions.length})
-        </button>
-      </div>
-
-      {/* TAB 1: WATCH INVENTORY */}
-      {activeTab === 'inventory' && (
-        <div className="glass-card" style={{ padding: '24px' }}>
-          <div style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-            marginBottom: '20px'
-          }}>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              Watch Collection Inventory ({filteredWatches.length})
-            </h2>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="btn btn-secondary"
-                style={{ padding: '8px 16px', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                title="Export all watch inventory to Excel (.xlsx) file"
-              >
-                <Download size={15} color="var(--maroon-primary)" /> Export Excel
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setImportError(null);
-                  setImportSuccess(null);
-                  setShowImportModal(true);
-                }}
-                className="btn btn-secondary"
-                style={{ padding: '8px 16px', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                title="Import watch catalog from Excel/CSV file"
-              >
-                <FileSpreadsheet size={15} color="var(--maroon-primary)" /> Import Excel
-              </button>
-
-              <div style={{ position: 'relative', minWidth: '220px' }}>
-                <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  type="text"
-                  placeholder="Search inventory..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="form-input"
-                  style={{ paddingLeft: '38px', padding: '8px 12px 8px 38px', fontSize: '0.88rem' }}
-                />
-              </div>
+              )}
             </div>
           </div>
+        </header>
 
-          {/* Table */}
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
-              Loading inventory data...
+        {/* Inline Error Banners */}
+        {loadError && (
+          <div className="admin-alert" role="alert">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <AlertCircle size={18} aria-hidden="true" />
+              <span>{loadError}</span>
             </div>
-          ) : filteredWatches.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
-              No watch listings match search.
-            </div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border-glass)', color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>
-                    <th style={{ padding: '12px' }}>Watch</th>
-                    <th style={{ padding: '12px' }}>Brand</th>
-                    <th style={{ padding: '12px' }}>Gender</th>
-                    <th style={{ padding: '12px' }}>Price</th>
-                    <th style={{ padding: '12px' }}>Stock</th>
-                    <th style={{ padding: '12px' }}>Condition</th>
-                    <th style={{ padding: '12px' }}>Hero Feature</th>
-                    <th style={{ padding: '12px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredWatches.map((w) => (
-                    <tr key={w.id} style={{ borderBottom: '1px solid var(--border-glass)', transition: 'background 0.2s' }}>
-                      <td style={{ padding: '12px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <ProtectedImage
-                            src={getImageUrl(w.image_url)}
-                            alt={w.name}
-                            style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '8px', background: '#000' }}
-                          />
-                          <div>
-                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{w.name}</div>
-                            <Link to={`/watch/${w.id}`} target="_blank" style={{ fontSize: '0.75rem', color: 'var(--gold-primary)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
-                              View Listing <ExternalLink size={10} />
-                            </Link>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '12px', fontWeight: 600, color: 'var(--gold-light)' }}>
-                        {w.brand}
-                      </td>
-
-                      <td style={{ padding: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                        {w.gender || 'Unisex'}
-                      </td>
-
-                      <td style={{ padding: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {formatPrice(w.price)}
-                      </td>
-
-                      <td style={{ padding: '12px' }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleStockChange(w, -1)}
-                            disabled={w.stock <= 0 || updatingStockId === w.id}
-                            title={w.stock > 0 ? "Mark 1 Sold (-1 Stock)" : "Out of Stock"}
-                            style={{
-                              width: '26px',
-                              height: '26px',
-                              borderRadius: '6px',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: w.stock > 0 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                              color: w.stock > 0 ? '#EF4444' : 'var(--text-muted)',
-                              border: '1px solid ' + (w.stock > 0 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255, 255, 255, 0.1)'),
-                              cursor: w.stock > 0 ? 'pointer' : 'not-allowed',
-                              opacity: w.stock > 0 ? 1 : 0.4,
-                              transition: 'all 0.2s ease'
-                            }}
-                          >
-                            <Minus size={13} />
-                          </button>
-
-                          <div style={{ minWidth: '76px', textAlign: 'center' }}>
-                            {w.stock > 0 ? (
-                              <span className="badge badge-available" style={{ display: 'inline-block', minWidth: '70px' }}>
-                                {w.stock} {w.stock === 1 ? 'Unit' : 'Units'}
-                              </span>
-                            ) : (
-                              <span className="badge badge-sold-out" style={{ display: 'inline-block', minWidth: '70px' }}>
-                                Sold Out
-                              </span>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleStockChange(w, 1)}
-                            disabled={updatingStockId === w.id}
-                            title="Add Stock (+1)"
-                            style={{
-                              width: '26px',
-                              height: '26px',
-                              borderRadius: '6px',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'rgba(16, 185, 129, 0.15)',
-                              color: '#10B981',
-                              border: '1px solid rgba(16, 185, 129, 0.3)',
-                              cursor: 'pointer',
-                              transition: 'all 0.2s ease'
-                            }}
-                          >
-                            <Plus size={13} />
-                          </button>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '12px' }}>
-                        {w.condition === 'Brand New' ? (
-                          <span className="badge badge-brand-new">Brand New</span>
-                        ) : (
-                          <span className="badge badge-pre-owned">Pre-Owned</span>
-                        )}
-                      </td>
-
-                      <td style={{ padding: '12px' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleFeaturedWatch(w)}
-                          className={`btn ${w.is_featured ? 'btn-primary' : 'btn-secondary'}`}
-                          style={{
-                            padding: '5px 12px',
-                            fontSize: '0.78rem',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            borderRadius: '16px',
-                            background: w.is_featured ? 'linear-gradient(135deg, #800020 0%, #4A0012 100%)' : '#F3F4F6',
-                            color: w.is_featured ? '#FFFFFF' : 'var(--text-secondary)',
-                            border: w.is_featured ? 'none' : '1px solid var(--border-glass)',
-                            fontWeight: w.is_featured ? 700 : 600,
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease'
-                          }}
-                          title={w.is_featured ? "Click to remove from Hero Slideshow" : "Click to include in Hero Slideshow"}
-                        >
-                          <Star size={13} fill={w.is_featured ? "#FFFFFF" : "none"} stroke={w.is_featured ? "#FFFFFF" : "currentColor"} />
-                          {w.is_featured ? 'Hero Featured' : 'Set as Hero'}
-                        </button>
-                      </td>
-
-                      <td style={{ padding: '12px', textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', gap: '8px' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditWatch(w)}
-                            className="btn btn-secondary"
-                            style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                          >
-                            <Edit size={14} /> Edit
-                          </button>
-
-                          <button
-                            onClick={() => handleDeleteClick(w)}
-                            className="btn"
-                            style={{
-                              padding: '6px 12px',
-                              fontSize: '0.8rem',
-                              background: 'rgba(239, 68, 68, 0.15)',
-                              color: '#F87171',
-                              border: '1px solid rgba(239, 68, 68, 0.3)'
-                            }}
-                          >
-                            <Trash2 size={14} /> Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: FEATURED TRANSACTIONS */}
-      {activeTab === 'transactions' && (
-        <div className="glass-card" style={{ padding: '24px' }}>
-          <div style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-            marginBottom: '24px'
-          }}>
-            <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                Featured Client Transactions & Handover Showcase ({transactions.length})
-              </h2>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Manage proof of transaction photos, client notes, and feature status on Home Page.
-              </p>
-            </div>
+            <button
+              type="button"
+              className="admin-btn admin-btn-secondary"
+              onClick={loadData}
+            >
+              Retry
+            </button>
           </div>
+        )}
 
-          {transactions.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-muted)' }}>
-              No featured transactions added yet. Click "+ Add" at the top right to post your first handover story!
+        {actionError && (
+          <div className="admin-alert" role="alert">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <AlertCircle size={18} aria-hidden="true" />
+              <span>{actionError}</span>
             </div>
-          ) : (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: '20px'
-            }}>
-              {transactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  style={{
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: '16px',
-                    overflow: 'hidden',
-                    background: '#FFFFFF',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div style={{ position: 'relative', width: '100%', height: '220px', background: '#000' }}>
+            <button
+              type="button"
+              className="admin-btn-icon"
+              aria-label="Dismiss error message"
+              onClick={() => setActionError(null)}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: INVENTORY */}
+        {activeTab === 'inventory' && (
+          <>
+            {/* Homepage Hero Panel */}
+            <section className="admin-card admin-hero-card" aria-label="Homepage featured watch">
+              <div className="admin-hero-main">
+                <div className="admin-hero-thumb">
+                  {featuredWatch ? (
                     <ProtectedImage
-                      src={getImageUrl(tx.image_url || tx.image)}
-                      alt={tx.title}
+                      src={getImageUrl(featuredWatch.image_url)}
+                      alt={`${featuredWatch.brand} ${featuredWatch.name}`}
+                      loading="eager"
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
-                    <div style={{
-                      position: 'absolute',
-                      top: '10px',
-                      right: '10px',
-                      background: 'rgba(0,0,0,0.75)',
-                      color: '#FFF',
-                      padding: '4px 10px',
-                      borderRadius: '10px',
-                      fontSize: '0.75rem',
-                      fontWeight: 700
-                    }}>
-                      {tx.badge || tx.category}
-                    </div>
-
-                    {/* Feature badge overlay */}
-                    <button
-                      onClick={() => handleToggleFeaturedTx(tx)}
-                      style={{
-                        position: 'absolute',
-                        top: '10px',
-                        left: '10px',
-                        background: (tx.is_featured ?? true) ? 'rgba(220, 38, 38, 0.9)' : 'rgba(0,0,0,0.6)',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        padding: '4px 10px',
-                        borderRadius: '10px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <Star size={12} fill={(tx.is_featured ?? true) ? '#FFFFFF' : 'none'} />
-                      {(tx.is_featured ?? true) ? 'Featured on Home' : 'Not Featured'}
-                    </button>
-                  </div>
-
-                  <div style={{ padding: '16px' }}>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--maroon-primary)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <MapPin size={12} /> {tx.location} • {tx.category}
-                    </div>
-                    <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                      {tx.title}
-                    </h3>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--maroon-primary)', marginBottom: '8px' }}>
-                      {tx.subtitle}
-                    </div>
-                    <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.4', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                      {tx.note}
-                    </p>
-                  </div>
-
-                  <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', background: '#F9FAFB' }}>
-                    <button
-                      onClick={() => handleToggleFeaturedTx(tx)}
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                    >
-                      {(tx.is_featured ?? true) ? 'Unfeature' : 'Feature'}
-                    </button>
-
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <button
-                        onClick={() => handleOpenEditTx(tx)}
-                        className="btn btn-secondary"
-                        style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                      >
-                        <Edit size={14} /> Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteTxClick(tx)}
-                        className="btn"
-                        style={{
-                          padding: '6px 12px',
-                          fontSize: '0.8rem',
-                          background: 'rgba(239, 68, 68, 0.15)',
-                          color: '#F87171',
-                          border: '1px solid rgba(239, 68, 68, 0.3)'
-                        }}
-                      >
-                        <Trash2 size={14} /> Delete
-                      </button>
-                    </div>
+                  ) : (
+                    <ImageIcon size={24} aria-hidden="true" />
+                  )}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="admin-hero-label">Featured on your homepage</div>
+                  <div className="admin-hero-title">
+                    {loading
+                      ? 'Loading featured watch...'
+                      : featuredWatch
+                        ? `${featuredWatch.brand} ${featuredWatch.name}, ${formatPrice(featuredWatch.price)}`
+                        : 'No watch featured yet'}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+              </div>
+              <div className="admin-hero-hint">
+                {featuredWatch
+                  ? 'Star another watch below to replace it'
+                  : 'Star a watch below to feature it on your homepage'}
+              </div>
+            </section>
 
-      {/* Watch Delete Confirmation Modal */}
+            {/* Inventory Table Card */}
+            <section className="admin-card admin-table-card" aria-label="Watch inventory table">
+              {/* Search & Status Filters */}
+              <div className="admin-toolbar">
+                <div className="admin-search-wrap">
+                  <Search size={17} className="admin-search-icon" aria-hidden="true" />
+                  <input
+                    id="admin-inventory-search"
+                    name="inventorySearch"
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search by reference or brand"
+                    aria-label="Search inventory by reference or brand"
+                    className="admin-input"
+                    style={{ paddingLeft: '42px' }}
+                  />
+                </div>
+
+                <div className="admin-filter-group" role="group" aria-label="Filter watches by availability">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'available', label: 'Available' },
+                    { id: 'soldout', label: 'Sold out' }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`admin-filter-btn ${stockFilter === f.id ? 'active' : ''}`}
+                      aria-pressed={stockFilter === f.id}
+                      onClick={() => setStockFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Loading / Empty / Data Table */}
+              {loading ? (
+                <div className="admin-state" role="status" aria-live="polite">
+                  <div
+                    className="spin"
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      border: '3px solid var(--adm-border)',
+                      borderTopColor: 'var(--adm-primary)',
+                      borderRadius: '50%'
+                    }}
+                  />
+                  <div className="admin-state-title">Loading inventory...</div>
+                </div>
+              ) : watches.length === 0 ? (
+                <div className="admin-state">
+                  <Package size={32} aria-hidden="true" />
+                  <p className="admin-state-title">No watches in your inventory yet</p>
+                  <span>Add your first timepiece or import from an Excel spreadsheet.</span>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-primary"
+                    onClick={handleOpenAddWatch}
+                    style={{ marginTop: '6px' }}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Add watch</span>
+                  </button>
+                </div>
+              ) : filteredWatches.length === 0 ? (
+                <div className="admin-state">
+                  <Search size={28} aria-hidden="true" />
+                  <p className="admin-state-title">No matching watches found</p>
+                  <span>Try adjusting your search term or status filter.</span>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      onClick={() => {
+                        setSearch('');
+                        setStockFilter('all');
+                      }}
+                      style={{ marginTop: '6px' }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="admin-table-scroll">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Watch</th>
+                        <th scope="col">Fit</th>
+                        <th scope="col" style={{ textAlign: 'right' }}>Price</th>
+                        <th scope="col">Stock</th>
+                        <th scope="col">Homepage</th>
+                        <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredWatches.map((w) => {
+                        const stockNum = Math.max(0, Number(w.stock || 0));
+                        const isStarred = isWatchFeatured(w);
+                        const isMenuOpen = openMenuWatch?.id === w.id;
+                        const condLabel = String(w.condition || 'Pre-Owned').toLowerCase();
+
+                        return (
+                          <tr key={w.id}>
+                            {/* Watch */}
+                            <td>
+                              <div className="admin-watch-cell">
+                                <div className="admin-watch-thumb">
+                                  <ProtectedImage
+                                    src={getImageUrl(w.image_url)}
+                                    alt={w.name}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                  />
+                                </div>
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="admin-watch-ref">{w.name}</div>
+                                  <div className="admin-watch-meta">
+                                    {w.brand}, {condLabel}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Fit (Gender) */}
+                            <td>{w.gender || 'Unisex'}</td>
+
+                            {/* Price (right-aligned) */}
+                            <td className="admin-price-col">{formatPrice(w.price)}</td>
+
+                            {/* Stock (- count +) */}
+                            <td>
+                              <div className="admin-stock-control">
+                                <button
+                                  type="button"
+                                  className="admin-btn-icon"
+                                  aria-label={`Decrease stock for ${w.name}`}
+                                  disabled={stockNum <= 0 || updatingStockId === w.id}
+                                  onClick={() => handleStockChange(w, -1)}
+                                >
+                                  <Minus size={16} aria-hidden="true" />
+                                </button>
+                                <span
+                                  className={`admin-stock-value ${stockNum === 0 ? 'is-sold-out' : ''}`}
+                                  aria-live="polite"
+                                >
+                                  {stockNum}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="admin-btn-icon"
+                                  aria-label={`Increase stock for ${w.name}`}
+                                  disabled={updatingStockId === w.id}
+                                  onClick={() => handleStockChange(w, 1)}
+                                >
+                                  <Plus size={16} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </td>
+
+                            {/* Homepage Star Toggle */}
+                            <td>
+                              <button
+                                type="button"
+                                className={`admin-btn-icon ${isStarred ? 'is-starred' : ''}`}
+                                aria-label={
+                                  isStarred
+                                    ? `Remove ${w.name} from homepage hero`
+                                    : `Feature ${w.name} on homepage hero`
+                                }
+                                aria-pressed={isStarred}
+                                disabled={updatingHeroId !== null}
+                                onClick={() => handleToggleFeaturedWatch(w)}
+                              >
+                                <Star
+                                  size={18}
+                                  aria-hidden="true"
+                                  fill={isStarred ? 'currentColor' : 'none'}
+                                />
+                              </button>
+                            </td>
+
+                            {/* Actions: Edit + ... menu */}
+                            <td style={{ textAlign: 'right' }}>
+                              <div
+                                className="admin-actions-cell"
+                                ref={isMenuOpen ? menuContainerRef : null}
+                              >
+                                <button
+                                  type="button"
+                                  className="admin-btn admin-btn-secondary"
+                                  onClick={() => handleOpenEditWatch(w)}
+                                >
+                                  Edit
+                                </button>
+
+                                <div className="admin-dropdown-wrap">
+                                  <button
+                                    type="button"
+                                    className="admin-btn-icon"
+                                    aria-label={`More actions for ${w.name}`}
+                                    aria-expanded={isMenuOpen}
+                                    aria-haspopup="menu"
+                                    onClick={(e) => {
+                                      if (isMenuOpen) {
+                                        setOpenMenuWatch(null);
+                                        return;
+                                      }
+                                      const rect = e.currentTarget.getBoundingClientRect();
+                                      const openUp = window.innerHeight - rect.bottom < 120;
+                                      setOpenMenuWatch({
+                                        id: w.id,
+                                        top: openUp ? Math.max(8, rect.top - 108) : rect.bottom + 6,
+                                        right: Math.max(8, window.innerWidth - rect.right)
+                                      });
+                                    }}
+                                  >
+                                    <MoreHorizontal size={18} aria-hidden="true" />
+                                  </button>
+
+                                  {isMenuOpen && (
+                                    <div
+                                      className="admin-popover-fixed"
+                                      role="menu"
+                                      style={{ top: `${openMenuWatch.top}px`, right: `${openMenuWatch.right}px` }}
+                                    >
+                                      <Link
+                                        to={`/watch/${w.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        role="menuitem"
+                                        className="admin-popover-item"
+                                        onClick={() => setOpenMenuWatch(null)}
+                                      >
+                                        <ExternalLink size={16} aria-hidden="true" />
+                                        <span>View listing</span>
+                                      </Link>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="admin-popover-item is-danger"
+                                        onClick={() => handleDeleteClick(w)}
+                                      >
+                                        <Trash2 size={16} aria-hidden="true" />
+                                        <span>Delete</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+        {/* TAB 2: FEATURED TRANSACTIONS */}
+        {activeTab === 'transactions' && (
+          <section className="admin-card" aria-label="Featured client transactions">
+            {loading ? (
+              <div className="admin-state" role="status">
+                <div
+                  className="spin"
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    border: '3px solid var(--adm-border)',
+                    borderTopColor: 'var(--adm-primary)',
+                    borderRadius: '50%'
+                  }}
+                />
+                <div className="admin-state-title">Loading transactions...</div>
+              </div>
+            ) : transactions.length === 0 ? (
+              <div className="admin-state">
+                <Sparkles size={32} aria-hidden="true" />
+                <p className="admin-state-title">No featured transactions yet</p>
+                <span>Add your first client handover story using the Add button above.</span>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-primary"
+                  onClick={handleOpenAddTx}
+                  style={{ marginTop: '6px' }}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Add transaction</span>
+                </button>
+              </div>
+            ) : (
+              <div className="admin-tx-grid">
+                {transactions.map((tx) => {
+                  const isFeatured = tx.is_featured ?? true;
+                  return (
+                    <article key={tx.id} className="admin-tx-card">
+                      <div style={{ position: 'relative', width: '100%', height: '210px', background: '#1D1819' }}>
+                        <ProtectedImage
+                          src={getImageUrl(tx.image_url || tx.image)}
+                          alt={tx.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: '10px',
+                            right: '10px',
+                            background: 'rgba(29, 24, 25, 0.78)',
+                            color: '#FFFFFF',
+                            padding: '4px 10px',
+                            borderRadius: '8px',
+                            fontSize: '0.75rem',
+                            fontWeight: 600
+                          }}
+                        >
+                          {tx.badge || tx.category}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFeaturedTx(tx)}
+                          aria-pressed={isFeatured}
+                          aria-label={isFeatured ? `Unfeature ${tx.title} from homepage` : `Feature ${tx.title} on homepage`}
+                          style={{
+                            position: 'absolute',
+                            top: '10px',
+                            left: '10px',
+                            minHeight: '34px',
+                            background: isFeatured ? '#6E1A1E' : 'rgba(29, 24, 25, 0.72)',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            padding: '4px 10px',
+                            borderRadius: '8px',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px'
+                          }}
+                        >
+                          <Star size={13} fill={isFeatured ? '#FFFFFF' : 'none'} aria-hidden="true" />
+                          <span>{isFeatured ? 'Featured' : 'Hidden'}</span>
+                        </button>
+                      </div>
+
+                      <div style={{ padding: '16px', flex: 1 }}>
+                        <div
+                          style={{
+                            fontSize: '0.76rem',
+                            color: 'var(--adm-primary)',
+                            fontWeight: 600,
+                            marginBottom: '4px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                          }}
+                        >
+                          <MapPin size={13} aria-hidden="true" />
+                          <span>{tx.location} • {tx.category}</span>
+                        </div>
+                        <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--adm-text)', margin: '0 0 4px' }}>
+                          {tx.title}
+                        </h3>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 500, color: 'var(--adm-muted)', marginBottom: '6px' }}>
+                          {tx.subtitle}
+                        </div>
+                        {tx.note && (
+                          <p
+                            style={{
+                              fontSize: '0.84rem',
+                              color: 'var(--adm-muted)',
+                              lineHeight: '1.45',
+                              margin: 0,
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden'
+                            }}
+                          >
+                            {tx.note}
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          padding: '12px 16px',
+                          borderTop: '1px solid var(--adm-row-border)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px'
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFeaturedTx(tx)}
+                          className="admin-btn admin-btn-secondary"
+                          style={{ padding: '0 12px' }}
+                        >
+                          {isFeatured ? 'Unfeature' : 'Feature'}
+                        </button>
+
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditTx(tx)}
+                            className="admin-btn admin-btn-secondary"
+                            style={{ padding: '0 12px' }}
+                            aria-label={`Edit transaction ${tx.title}`}
+                          >
+                            <Edit size={15} aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTxClick(tx)}
+                            className="admin-btn-icon"
+                            aria-label={`Delete transaction ${tx.title}`}
+                            style={{ color: 'var(--adm-danger)', borderColor: '#FECDCA' }}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Confirm Modals */}
       <ConfirmModal
         isOpen={!!deleteId}
         title="Delete Watch Listing?"
@@ -1318,17 +1430,15 @@ export default function AdminDashboardPage() {
         loading={deleting}
       />
 
-      {/* Transaction Delete Confirmation Modal */}
       <ConfirmModal
         isOpen={!!deleteTxId}
         title="Delete Featured Transaction?"
-        message={`Are you sure you want to remove "${deleteTxTitle}" from featured transactions? It will also be deleted from Google Sheets.`}
+        message={`Are you sure you want to remove "${deleteTxTitle}" from featured transactions?`}
         onConfirm={handleConfirmDeleteTx}
         onCancel={() => setDeleteTxId(null)}
         loading={deletingTx}
       />
 
-      {/* Logout Confirmation Modal */}
       <ConfirmModal
         isOpen={showLogoutConfirm}
         title="Log Out of Admin Portal?"
@@ -1338,92 +1448,61 @@ export default function AdminDashboardPage() {
         onCancel={() => setShowLogoutConfirm(false)}
       />
 
-      {/* Watch Add / Edit Modal Overlay */}
+      {/* Watch Add / Edit Modal */}
       {showWatchModal && (
         <div
+          className="admin-modal-backdrop"
           onClick={() => setShowWatchModal(false)}
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: 'rgba(0, 0, 0, 0.85)',
-            backdropFilter: 'blur(10px)',
-            zIndex: 2000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            animation: 'fadeIn 0.25s ease'
-          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="watch-modal-title"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="glass-card"
-            style={{
-              maxWidth: '720px',
-              width: '100%',
-              borderRadius: '24px',
-              overflow: 'hidden',
-              padding: '32px',
-              background: '#FFFFFF',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              animation: 'scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-              <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+          <div className="admin-modal" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <h2 id="watch-modal-title" className="admin-modal-title">
                 {editingWatch ? 'Edit Watch Listing' : 'Add New Watch Listing'}
               </h2>
               <button
                 type="button"
+                className="admin-btn-icon"
+                aria-label="Close watch modal"
                 onClick={() => setShowWatchModal(false)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
               >
-                <X size={20} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
             {watchError && (
-              <div style={{
-                padding: '12px 16px',
-                borderRadius: '12px',
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                color: '#F87171',
-                fontSize: '0.88rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                marginBottom: '20px'
-              }}>
-                <AlertCircle size={18} style={{ flexShrink: 0 }} />
-                <span>{watchError}</span>
+              <div className="admin-alert" role="alert" style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{watchError}</span>
+                </div>
               </div>
             )}
 
             <form onSubmit={handleSaveWatch}>
-              <div className="form-group">
-                <label className="form-label">Watch Name *</label>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="watch-name">Watch Name / Reference *</label>
                 <input
+                  id="watch-name"
                   type="text"
                   required
-                  placeholder="e.g. Rolex Submariner Date 41mm"
+                  placeholder="e.g. Ref. SNKE57"
                   value={watchName}
                   onChange={handleWatchNameChange}
-                  className="form-input"
+                  className="admin-input"
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-                <div className="form-group">
-                  <label className="form-label">Brand *</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="watch-brand">Brand *</label>
                   <select
+                    id="watch-brand"
                     value={watchBrand}
                     onChange={(e) => setWatchBrand(e.target.value)}
-                    className="form-select"
+                    className="admin-select"
                   >
                     {brandOptions.map((b) => (
                       <option key={b} value={b}>{b}</option>
@@ -1431,23 +1510,27 @@ export default function AdminDashboardPage() {
                   </select>
                   {watchBrand === 'Other' && (
                     <input
+                      id="watch-custom-brand"
+                      name="customBrand"
                       type="text"
                       required
+                      aria-label="Custom brand name"
                       placeholder="Enter brand name..."
                       value={watchCustomBrand}
                       onChange={(e) => setWatchCustomBrand(e.target.value)}
-                      className="form-input"
+                      className="admin-input"
                       style={{ marginTop: '8px' }}
                     />
                   )}
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Gender *</label>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="watch-gender">Fit (Gender) *</label>
                   <select
+                    id="watch-gender"
                     value={watchGender}
                     onChange={(e) => setWatchGender(e.target.value)}
-                    className="form-select"
+                    className="admin-select"
                   >
                     <option value="Unisex">Unisex</option>
                     <option value="Men">Men</option>
@@ -1455,12 +1538,13 @@ export default function AdminDashboardPage() {
                   </select>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Watch Condition *</label>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="watch-condition">Watch Condition *</label>
                   <select
+                    id="watch-condition"
                     value={watchCondition}
                     onChange={(e) => setWatchCondition(e.target.value)}
-                    className="form-select"
+                    className="admin-select"
                   >
                     <option value="Brand New">Brand New</option>
                     <option value="Pre-Owned">Pre-Owned</option>
@@ -1468,24 +1552,26 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
-                <div className="form-group">
-                  <label className="form-label">Price (₱ PHP) *</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="watch-price">Price (₱ PHP) *</label>
                   <input
+                    id="watch-price"
                     type="number"
                     min="0"
                     step="1"
                     required
-                    placeholder="e.g. 450000"
+                    placeholder="e.g. 5200"
                     value={watchPrice}
                     onChange={(e) => setWatchPrice(e.target.value)}
-                    className="form-input"
+                    className="admin-input"
                   />
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Stock Quantity *</label>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="watch-stock">Stock Quantity *</label>
                   <input
+                    id="watch-stock"
                     type="number"
                     min="0"
                     step="1"
@@ -1493,32 +1579,41 @@ export default function AdminDashboardPage() {
                     placeholder="e.g. 1"
                     value={watchStock}
                     onChange={(e) => setWatchStock(e.target.value)}
-                    className="form-input"
+                    className="admin-input"
                   />
                 </div>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Watch Description & Details *</label>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="watch-description">Watch Description & Details *</label>
                 <textarea
+                  id="watch-description"
                   required
                   rows={4}
                   placeholder="Enter detailed description including bezel specs, dial pattern, box/papers availability, warranty details..."
                   value={watchDescription}
                   onChange={(e) => setWatchDescription(e.target.value)}
-                  className="form-textarea"
+                  className="admin-textarea"
                 />
               </div>
 
-              <div style={{ border: '1px dashed var(--border-subtle)', borderRadius: '12px', padding: '18px', background: '#F9FAFB', marginBottom: '24px' }}>
-                <label className="form-label" style={{ marginBottom: '8px', display: 'block' }}>
-                  Watch Image (Upload file or paste URL) *
-                </label>
-
-                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="btn btn-secondary" style={{ cursor: 'pointer', padding: '10px 16px', fontSize: '0.85rem' }}>
-                    <Upload size={16} /> Upload Image File
+              <div
+                style={{
+                  border: '1px dashed var(--adm-border)',
+                  borderRadius: '10px',
+                  padding: '16px',
+                  background: '#FAF9F9',
+                  marginBottom: '8px'
+                }}
+              >
+                <div className="admin-label">Watch Image (Upload file or paste URL) *</div>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label className="admin-btn admin-btn-secondary" style={{ cursor: 'pointer' }}>
+                    <Upload size={16} aria-hidden="true" />
+                    <span>Upload Image File</span>
                     <input
+                      id="watch-image-file"
+                      name="watchImageFile"
                       type="file"
                       accept="image/png, image/jpeg, image/jpg, image/webp"
                       onChange={async (e) => {
@@ -1537,8 +1632,12 @@ export default function AdminDashboardPage() {
                   </label>
 
                   <input
-                    type="url"
-                    placeholder="Or paste direct Image URL..."
+                    id="watch-image-url"
+                    name="watchImageUrl"
+                    type="text"
+                    inputMode="url"
+                    aria-label="Direct HTTPS image URL or existing uploaded photo"
+                    placeholder="Or paste HTTPS Image URL..."
                     value={watchImageUrlInput}
                     onChange={(e) => {
                       setWatchImageUrlInput(e.target.value);
@@ -1547,24 +1646,41 @@ export default function AdminDashboardPage() {
                         setWatchImagePreview(getImageUrl(e.target.value));
                       }
                     }}
-                    className="form-input"
-                    style={{ flex: 1, minWidth: '200px', padding: '8px 12px' }}
+                    className="admin-input"
+                    style={{ flex: 1, minWidth: '200px' }}
                   />
                 </div>
 
                 {watchImagePreview && (
                   <div style={{ marginTop: '14px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--maroon-primary)', fontWeight: 700, marginBottom: '6px' }}>Image Preview:</div>
-                    <img src={watchImagePreview} alt="Preview" style={{ maxHeight: '150px', borderRadius: '8px', border: '1px solid #DDD', objectFit: 'cover' }} />
+                    <img
+                      src={watchImagePreview}
+                      alt="Watch preview"
+                      style={{
+                        width: '140px',
+                        height: '140px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--adm-border)',
+                        objectFit: 'cover'
+                      }}
+                    />
                   </div>
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-                <button type="button" onClick={() => setShowWatchModal(false)} className="btn btn-secondary">
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setShowWatchModal(false)}
+                  className="admin-btn admin-btn-secondary"
+                >
                   Cancel
                 </button>
-                <button type="submit" disabled={savingWatch} className="btn btn-maroon" style={{ padding: '10px 24px' }}>
+                <button
+                  type="submit"
+                  disabled={savingWatch}
+                  className="admin-btn admin-btn-primary"
+                >
                   {savingWatch ? 'Saving...' : editingWatch ? 'Update Watch Listing' : 'Save Watch Listing'}
                 </button>
               </div>
@@ -1573,97 +1689,86 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Transaction Add / Edit Modal Overlay */}
+      {/* Transaction Add / Edit Modal */}
       {showTxModal && (
         <div
+          className="admin-modal-backdrop"
           onClick={() => setShowTxModal(false)}
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: 'rgba(0, 0, 0, 0.85)',
-            backdropFilter: 'blur(10px)',
-            zIndex: 2000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            animation: 'fadeIn 0.25s ease'
-          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tx-modal-title"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="glass-card"
-            style={{
-              maxWidth: '600px',
-              width: '100%',
-              borderRadius: '24px',
-              overflow: 'hidden',
-              padding: '32px',
-              background: '#FFFFFF',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              animation: 'scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-              <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+          <div className="admin-modal" style={{ maxWidth: '600px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <h2 id="tx-modal-title" className="admin-modal-title">
                 {editingTx ? 'Edit Featured Transaction' : 'Add New Featured Transaction'}
               </h2>
               <button
                 type="button"
+                className="admin-btn-icon"
+                aria-label="Close transaction modal"
                 onClick={() => setShowTxModal(false)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
               >
-                <X size={20} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
+            {txError && (
+              <div className="admin-alert" role="alert" style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{txError}</span>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSaveTransaction}>
-              <div className="form-group">
-                <label className="form-label">Transaction Title (e.g. Meetup in Bohol, Ref. SRPD61) *</label>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="tx-title">Transaction Title *</label>
                 <input
+                  id="tx-title"
                   type="text"
                   required
                   placeholder="e.g. Meetup in Bohol"
                   value={txTitle}
                   onChange={(e) => setTxTitle(e.target.value)}
-                  className="form-input"
+                  className="admin-input"
                 />
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Client Note / Subtitle (e.g. 6 units Sold! Thank you Maam Mafel.) *</label>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="tx-subtitle">Client Note / Subtitle *</label>
                 <input
+                  id="tx-subtitle"
                   type="text"
                   required
                   placeholder="e.g. 6 units Sold! Thank you Maam Mafel."
                   value={txSubtitle}
                   onChange={(e) => setTxSubtitle(e.target.value)}
-                  className="form-input"
+                  className="admin-input"
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div className="form-group">
-                  <label className="form-label">Location (e.g. Bohol, Cebu City)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="tx-location">Location</label>
                   <input
+                    id="tx-location"
                     type="text"
                     placeholder="e.g. Bohol, Philippines"
                     value={txLocation}
                     onChange={(e) => setTxLocation(e.target.value)}
-                    className="form-input"
+                    className="admin-input"
                   />
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Category Filter</label>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="tx-category">Category Filter</label>
                   <select
+                    id="tx-category"
                     value={txCategory}
                     onChange={(e) => setTxCategory(e.target.value)}
-                    className="form-select"
+                    className="admin-select"
                   >
                     <option value="Meetups">Meetups</option>
                     <option value="Deliveries">Deliveries</option>
@@ -1672,37 +1777,46 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Badge Label (e.g. Bohol Handover, Maxim Express, Brand New)</label>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="tx-badge">Badge Label</label>
                 <input
+                  id="tx-badge"
                   type="text"
                   placeholder="e.g. In-Person Meetup"
                   value={txBadge}
                   onChange={(e) => setTxBadge(e.target.value)}
-                  className="form-input"
+                  className="admin-input"
                 />
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Full Transaction Notes / Story</label>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="tx-note">Full Transaction Notes / Story</label>
                 <textarea
+                  id="tx-note"
                   rows={3}
                   placeholder="Enter details about watch models, client interaction, box/papers included..."
                   value={txNote}
                   onChange={(e) => setTxNote(e.target.value)}
-                  className="form-textarea"
+                  className="admin-textarea"
                 />
               </div>
 
-              <div style={{ border: '1px dashed var(--border-subtle)', borderRadius: '12px', padding: '16px', background: '#F9FAFB', marginBottom: '24px' }}>
-                <label className="form-label" style={{ marginBottom: '8px', display: 'block' }}>
-                  Handover Photo (Upload file or paste URL) *
-                </label>
-
-                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="btn btn-secondary" style={{ cursor: 'pointer', padding: '10px 16px', fontSize: '0.85rem' }}>
-                    <Upload size={16} /> Upload Image File
+              <div
+                style={{
+                  border: '1px dashed var(--adm-border)',
+                  borderRadius: '10px',
+                  padding: '16px',
+                  background: '#FAF9F9'
+                }}
+              >
+                <div className="admin-label">Handover Photo (Upload file or paste URL) *</div>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label className="admin-btn admin-btn-secondary" style={{ cursor: 'pointer' }}>
+                    <Upload size={16} aria-hidden="true" />
+                    <span>Upload Image File</span>
                     <input
+                      id="tx-image-file"
+                      name="txImageFile"
                       type="file"
                       accept="image/png, image/jpeg, image/jpg, image/webp"
                       onChange={async (e) => {
@@ -1721,8 +1835,12 @@ export default function AdminDashboardPage() {
                   </label>
 
                   <input
-                    type="url"
-                    placeholder="Or paste Image URL..."
+                    id="tx-image-url"
+                    name="txImageUrl"
+                    type="text"
+                    inputMode="url"
+                    aria-label="Direct HTTPS handover photo URL or existing uploaded photo"
+                    placeholder="Or paste HTTPS Image URL..."
                     value={txImageUrl}
                     onChange={(e) => {
                       setTxImageUrl(e.target.value);
@@ -1731,24 +1849,41 @@ export default function AdminDashboardPage() {
                         setTxImagePreview(getImageUrl(e.target.value));
                       }
                     }}
-                    className="form-input"
-                    style={{ flex: 1, minWidth: '200px', padding: '8px 12px' }}
+                    className="admin-input"
+                    style={{ flex: 1, minWidth: '200px' }}
                   />
                 </div>
 
                 {txImagePreview && (
                   <div style={{ marginTop: '12px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--maroon-primary)', fontWeight: 700, marginBottom: '6px' }}>Image Preview:</div>
-                    <img src={txImagePreview} alt="Preview" style={{ maxHeight: '140px', borderRadius: '8px', border: '1px solid #DDD' }} />
+                    <img
+                      src={txImagePreview}
+                      alt="Transaction preview"
+                      style={{
+                        width: '140px',
+                        height: '140px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--adm-border)',
+                        objectFit: 'cover'
+                      }}
+                    />
                   </div>
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-                <button type="button" onClick={() => setShowTxModal(false)} className="btn btn-secondary">
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setShowTxModal(false)}
+                  className="admin-btn admin-btn-secondary"
+                >
                   Cancel
                 </button>
-                <button type="submit" disabled={savingTx} className="btn btn-maroon" style={{ padding: '10px 24px' }}>
+                <button
+                  type="submit"
+                  disabled={savingTx}
+                  className="admin-btn admin-btn-primary"
+                >
                   {savingTx ? 'Saving...' : editingTx ? 'Update Transaction' : 'Save Featured Transaction'}
                 </button>
               </div>
@@ -1756,143 +1891,168 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
-      {/* EXCEL IMPORT MODAL */}
+
+      {/* Excel Import Modal */}
       {showImportModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.65)',
-          backdropFilter: 'blur(4px)',
-          zIndex: 10000,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px'
-        }}>
-          <div className="glass-card" style={{ maxWidth: '650px', width: '100%', padding: '32px', background: '#FFFFFF', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <div
+          className="admin-modal-backdrop"
+          onClick={() => setShowImportModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-modal-title"
+        >
+          <div className="admin-modal" style={{ maxWidth: '820px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileSpreadsheet size={24} color="var(--maroon-primary)" />
-                <h3 style={{ fontSize: '1.3rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                <FileSpreadsheet size={22} color="#6E1A1E" aria-hidden="true" />
+                <h2 id="import-modal-title" className="admin-modal-title">
                   Import Watches from Excel
-                </h3>
+                </h2>
               </div>
-              <button onClick={() => setShowImportModal(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
-                <X size={20} />
+              <button
+                type="button"
+                className="admin-btn-icon"
+                aria-label="Close import modal"
+                onClick={() => setShowImportModal(false)}
+              >
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            {/* Error & Success Alerts */}
             {importError && (
-              <div style={{ padding: '12px 16px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.15)', color: '#EF4444', fontSize: '0.88rem', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={18} /> {importError}
-              </div>
-            )}
-            {importSuccess && (
-              <div style={{ padding: '12px 16px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.15)', color: '#10B981', fontSize: '0.88rem', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CheckCircle2 size={18} /> {importSuccess}
+              <div className="admin-alert" role="alert" style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{importError}</span>
+                </div>
               </div>
             )}
 
-            {/* Format Instructions Table */}
-            <div style={{ background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '16px', marginBottom: '20px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+            {importSuccess && (
+              <div
+                role="status"
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: '10px',
+                  background: '#ECFDF3',
+                  border: '1px solid #ABEFC6',
+                  color: '#067647',
+                  fontSize: '0.9rem',
+                  fontWeight: 500,
+                  marginBottom: '16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <CheckCircle2 size={18} aria-hidden="true" />
+                <span>{importSuccess}</span>
+              </div>
+            )}
+
+            <div
+              style={{
+                background: '#FAF9F9',
+                border: '1px solid var(--adm-border)',
+                borderRadius: '10px',
+                padding: '16px',
+                marginBottom: '18px'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  marginBottom: '12px'
+                }}
+              >
                 <div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Excel Table Format Guide (Multiple Watches as Rows):
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--adm-text)' }}>
+                    Excel Table Format Guide
                   </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    Row 1 is Column Headers. Add 1 or more watch listings by adding more rows underneath!
+                  <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                    Row 1 is column headers. Add one watch per row underneath.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleDownloadTemplate}
-                  className="btn btn-secondary"
-                  style={{ padding: '6px 14px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  className="admin-btn admin-btn-secondary"
                 >
-                  <Download size={14} color="var(--maroon-primary)" /> Download Template
+                  <Download size={15} aria-hidden="true" />
+                  <span>Download Template</span>
                 </button>
               </div>
 
-              <div style={{ overflowX: 'auto', border: '1px solid #CBD5E1', borderRadius: '8px' }}>
-                <table style={{ width: '100%', fontSize: '0.75rem', borderCollapse: 'collapse', textAlign: 'left', background: '#FFFFFF' }}>
+              <div className="admin-table-scroll" style={{ border: '1px solid var(--adm-border)', borderRadius: '8px', background: '#FFFFFF' }}>
+                <table style={{ width: '100%', minWidth: '680px', fontSize: '0.78rem', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
-                    <tr style={{ background: '#EEF2F6', color: 'var(--text-primary)', borderBottom: '2px solid #CBD5E1' }}>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1' }}>Row #</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Name *</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Brand *</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Price *</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Stock *</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Condition *</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1' }}>Gender</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Description *</th>
-                      <th style={{ padding: '8px', borderRight: '1px solid #CBD5E1', color: '#EF4444' }}>Image Link *</th>
-                      <th style={{ padding: '8px' }}>Featured</th>
+                    <tr style={{ background: '#F5F4F3', borderBottom: '1px solid var(--adm-border)', whiteSpace: 'nowrap' }}>
+                      <th style={{ padding: '8px 10px' }}>Name *</th>
+                      <th style={{ padding: '8px 10px' }}>Brand *</th>
+                      <th style={{ padding: '8px 10px' }}>Price *</th>
+                      <th style={{ padding: '8px 10px' }}>Stock *</th>
+                      <th style={{ padding: '8px 10px' }}>Condition *</th>
+                      <th style={{ padding: '8px 10px' }}>Gender</th>
+                      <th style={{ padding: '8px 10px' }}>Description *</th>
+                      <th style={{ padding: '8px 10px' }}>Image Link *</th>
+                      <th style={{ padding: '8px 10px' }}>Featured</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr style={{ borderBottom: '1px solid #E2E8F0', background: '#F8FAFC' }}>
-                      <td style={{ padding: '8px', fontWeight: 700, borderRight: '1px solid #E2E8F0', color: 'var(--maroon-primary)' }}>Row 2 (Watch 1)</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Rolex Submariner Date 41mm</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Rolex</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>650000</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>2</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Brand New</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Men</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Oystersteel case...</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0', color: '#2563EB' }}>https://images.unsplash.com/...</td>
-                      <td style={{ padding: '8px' }}>Yes</td>
+                    <tr style={{ borderBottom: '1px solid var(--adm-row-border)' }}>
+                      <td style={{ padding: '8px 10px' }}>Rolex Submariner 41mm</td>
+                      <td style={{ padding: '8px 10px' }}>Rolex</td>
+                      <td style={{ padding: '8px 10px' }}>650000</td>
+                      <td style={{ padding: '8px 10px' }}>2</td>
+                      <td style={{ padding: '8px 10px' }}>Brand New</td>
+                      <td style={{ padding: '8px 10px' }}>Men</td>
+                      <td style={{ padding: '8px 10px' }}>Oystersteel case...</td>
+                      <td style={{ padding: '8px 10px' }}>https://...</td>
+                      <td style={{ padding: '8px 10px' }}>Yes</td>
                     </tr>
-                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                      <td style={{ padding: '8px', fontWeight: 700, borderRight: '1px solid #E2E8F0', color: 'var(--maroon-primary)' }}>Row 3 (Watch 2)</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Omega Speedmaster Moonwatch</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Omega</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>380000</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>1</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Pre-Owned</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Unisex</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Co-Axial Master Chronometer...</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0', color: '#2563EB' }}>https://images.unsplash.com/...</td>
-                      <td style={{ padding: '8px' }}>No</td>
-                    </tr>
-                    <tr style={{ background: '#F8FAFC' }}>
-                      <td style={{ padding: '8px', fontWeight: 700, borderRight: '1px solid #E2E8F0', color: 'var(--maroon-primary)' }}>Row 4 (Watch 3)</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Seiko Presage Cocktail Time</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Seiko</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>45000</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>5</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Brand New</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Men</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0' }}>Automatic dial with leather strap...</td>
-                      <td style={{ padding: '8px', borderRight: '1px solid #E2E8F0', color: '#2563EB' }}>https://images.unsplash.com/...</td>
-                      <td style={{ padding: '8px' }}>No</td>
+                    <tr>
+                      <td style={{ padding: '8px 10px' }}>Seiko Presage 40mm</td>
+                      <td style={{ padding: '8px 10px' }}>Seiko</td>
+                      <td style={{ padding: '8px 10px' }}>45000</td>
+                      <td style={{ padding: '8px 10px' }}>5</td>
+                      <td style={{ padding: '8px 10px' }}>Brand New</td>
+                      <td style={{ padding: '8px 10px' }}>Unisex</td>
+                      <td style={{ padding: '8px 10px' }}>Automatic dial...</td>
+                      <td style={{ padding: '8px 10px' }}>https://...</td>
+                      <td style={{ padding: '8px 10px' }}>No</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* Upload Box */}
-            <div style={{
-              border: '2px dashed var(--border-subtle)',
-              borderRadius: '12px',
-              padding: '24px',
-              textAlign: 'center',
-              background: '#FFFFFF',
-              marginBottom: '20px'
-            }}>
-              <FileSpreadsheet size={36} color="var(--maroon-primary)" style={{ marginBottom: '8px' }} />
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>
+            <div
+              style={{
+                border: '1px dashed var(--adm-border)',
+                borderRadius: '10px',
+                padding: '24px',
+                textAlign: 'center',
+                background: '#FFFFFF'
+              }}
+            >
+              <FileSpreadsheet size={32} color="#6E1A1E" style={{ marginBottom: '8px' }} aria-hidden="true" />
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--adm-text)', marginBottom: '4px' }}>
                 Select Excel File to Upload
               </div>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '16px' }}>
+              <p style={{ fontSize: '0.82rem', color: 'var(--adm-muted)', marginBottom: '16px' }}>
                 Supports .xlsx, .xls, and .csv spreadsheet files
               </p>
 
-              <label className="btn btn-maroon" style={{ cursor: 'pointer', padding: '10px 24px', fontSize: '0.88rem' }}>
-                <Upload size={16} /> {importing ? 'Processing File...' : 'Choose Excel File'}
+              <label className="admin-btn admin-btn-primary" style={{ cursor: 'pointer' }}>
+                <Upload size={16} aria-hidden="true" />
+                <span>{importing ? 'Processing File...' : 'Choose Excel File'}</span>
                 <input
+                  id="excel-import-file"
+                  name="excelImportFile"
                   type="file"
                   accept=".xlsx, .xls, .csv"
                   onChange={handleImportFile}
@@ -1902,11 +2062,11 @@ export default function AdminDashboardPage() {
               </label>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div className="admin-modal-footer">
               <button
                 type="button"
                 onClick={() => setShowImportModal(false)}
-                className="btn btn-secondary"
+                className="admin-btn admin-btn-secondary"
               >
                 Close
               </button>

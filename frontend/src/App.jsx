@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -31,6 +31,77 @@ function ProtectedAdminRoute({ children }) {
   return children;
 }
 
+function AppLayout() {
+  const location = useLocation();
+  const isAdminDashboard = location.pathname.replace(/\/+$/, '') === '/admin/dashboard';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      {!isAdminDashboard && <Navbar />}
+
+      <main style={{ flexGrow: 1 }}>
+        <Routes>
+          {/* Customer Routes */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/collection" element={<CollectionPage />} />
+          <Route path="/transactions" element={<TransactionsPage />} />
+          <Route path="/watch/:id" element={<WatchDetailPage />} />
+          <Route path="/about" element={<AboutPage />} />
+
+          {/* Fixed secret entry link (immediately stripped to /portal in URL bar) */}
+          <Route path="/watchlab-portal-bea-cebu-access-x99" element={<PortalEntryPage />} />
+          <Route path="/portal" element={<AdminLoginPage />} />
+
+          {/* Block generic /admin, /admin/login, /admin-login (redirects to Home Page) */}
+          <Route path="/admin/login" element={<Navigate to="/" replace />} />
+          <Route path="/admin" element={<Navigate to="/" replace />} />
+          <Route path="/admin-login" element={<Navigate to="/" replace />} />
+
+          {/* Protected Admin Dashboard & Management Routes */}
+          <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedAdminRoute>
+                <AdminDashboardPage />
+              </ProtectedAdminRoute>
+            }
+          />
+          <Route
+            path="/admin/watches/add"
+            element={
+              <ProtectedAdminRoute>
+                <AdminWatchFormPage />
+              </ProtectedAdminRoute>
+            }
+          />
+          <Route
+            path="/admin/watches/new"
+            element={
+              <ProtectedAdminRoute>
+                <AdminWatchFormPage />
+              </ProtectedAdminRoute>
+            }
+          />
+          <Route
+            path="/admin/watches/edit/:id"
+            element={
+              <ProtectedAdminRoute>
+                <AdminWatchFormPage />
+              </ProtectedAdminRoute>
+            }
+          />
+
+          {/* Fallback route */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+
+      {!isAdminDashboard && <Footer />}
+      {!isAdminDashboard && <FloatingAiAgent />}
+    </div>
+  );
+}
+
 export default function App() {
   React.useEffect(() => {
     const handleContextMenu = (e) => {
@@ -58,69 +129,7 @@ export default function App() {
 
   return (
     <AuthProvider>
-      <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-        <Navbar />
-
-        <main style={{ flexGrow: 1 }}>
-          <Routes>
-            {/* Customer Routes */}
-            <Route path="/" element={<HomePage />} />
-            <Route path="/collection" element={<CollectionPage />} />
-            <Route path="/transactions" element={<TransactionsPage />} />
-            <Route path="/watch/:id" element={<WatchDetailPage />} />
-            <Route path="/about" element={<AboutPage />} />
-
-            {/* Fixed secret entry link (immediately stripped to /portal in URL bar) */}
-            <Route path="/watchlab-portal-bea-cebu-access-x99" element={<PortalEntryPage />} />
-            <Route path="/portal" element={<AdminLoginPage />} />
-
-            {/* Block generic /admin, /admin/login, /admin-login (redirects to Home Page) */}
-            <Route path="/admin/login" element={<Navigate to="/" replace />} />
-            <Route path="/admin" element={<Navigate to="/" replace />} />
-            <Route path="/admin-login" element={<Navigate to="/" replace />} />
-
-            {/* Protected Admin Dashboard & Management Routes */}
-            <Route
-              path="/admin/dashboard"
-              element={
-                <ProtectedAdminRoute>
-                  <AdminDashboardPage />
-                </ProtectedAdminRoute>
-              }
-            />
-            <Route
-              path="/admin/watches/add"
-              element={
-                <ProtectedAdminRoute>
-                  <AdminWatchFormPage />
-                </ProtectedAdminRoute>
-              }
-            />
-            <Route
-              path="/admin/watches/new"
-              element={
-                <ProtectedAdminRoute>
-                  <AdminWatchFormPage />
-                </ProtectedAdminRoute>
-              }
-            />
-            <Route
-              path="/admin/watches/edit/:id"
-              element={
-                <ProtectedAdminRoute>
-                  <AdminWatchFormPage />
-                </ProtectedAdminRoute>
-              }
-            />
-
-            {/* Fallback route */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-
-        <Footer />
-        <FloatingAiAgent />
-      </div>
+      <AppLayout />
     </AuthProvider>
   );
 }

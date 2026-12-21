@@ -5,7 +5,11 @@ export default function ConfirmModal({ isOpen, title, message, onConfirm, onCanc
   if (!isOpen) return null;
 
   return (
-    <div style={{
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      style={{
       position: 'fixed',
       top: 0,
       left: 0,
@@ -35,7 +39,7 @@ export default function ConfirmModal({ isOpen, title, message, onConfirm, onCanc
               {title}
             </h3>
           </div>
-          <button onClick={onCancel} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          <button type="button" onClick={onCancel} aria-label="Close dialog" style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', minWidth: '36px', minHeight: '36px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
             <X size={20} />
           </button>
         </div>
