@@ -1081,55 +1081,99 @@ img, .protected-image {
 .admin-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 18px;
 }
 
 .admin-stat-card {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 20px 22px;
+  gap: 18px;
+  padding: 24px 26px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.admin-stat-card:hover {
+  transform: translateY(-2px);
+}
+
+.admin-stat-card.is-value {
+  background: var(--maroon-gradient);
+  border-color: var(--maroon-dark);
+  box-shadow: 0 12px 28px rgba(127, 29, 29, 0.28);
+}
+
+.admin-stat-card.is-value .admin-stat-label {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.admin-stat-card.is-value .admin-stat-value {
+  color: #FFFFFF;
+}
+
+.admin-stat-card.is-available {
+  background: #FFFFFF;
+  border: 1.5px solid rgba(5, 150, 105, 0.28);
+  border-left: 5px solid #059669;
+  box-shadow: 0 8px 22px rgba(5, 150, 105, 0.08);
+}
+
+.admin-stat-card.is-available .admin-stat-value {
+  color: #065F46;
+}
+
+.admin-stat-card.is-soldout {
+  background: #FFFFFF;
+  border: 1.5px solid rgba(220, 38, 38, 0.28);
+  border-left: 5px solid #DC2626;
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.08);
+}
+
+.admin-stat-card.is-soldout .admin-stat-value {
+  color: #991B1B;
 }
 
 .admin-stat-icon {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  border-radius: 12px;
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .admin-stat-icon.is-value {
-  background: var(--maroon-gradient);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: #FFFFFF;
-  box-shadow: 0 6px 16px rgba(127, 29, 29, 0.25);
 }
 
 .admin-stat-icon.is-available {
-  background: rgba(16, 185, 129, 0.14);
+  background: rgba(16, 185, 129, 0.16);
   color: #059669;
 }
 
 .admin-stat-icon.is-soldout {
-  background: rgba(220, 38, 38, 0.12);
+  background: rgba(220, 38, 38, 0.14);
   color: #DC2626;
 }
 
 .admin-stat-label {
-  font-size: 0.84rem;
-  font-weight: 500;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--adm-muted);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .admin-stat-value {
-  font-size: 1.45rem;
-  font-weight: 700;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
   color: var(--adm-text);
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1.15;
 }
 
 /* Hero Featured Card */

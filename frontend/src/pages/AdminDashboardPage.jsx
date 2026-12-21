@@ -955,9 +955,9 @@ export default function AdminDashboardPage() {
           <>
             {/* Summary Stat Cards */}
             <section className="admin-stats-grid" aria-label="Inventory summary metrics">
-              <div className="admin-card admin-stat-card">
+              <div className="admin-card admin-stat-card is-value">
                 <div className="admin-stat-icon is-value" aria-hidden="true">
-                  <DollarSign size={22} />
+                  <DollarSign size={26} />
                 </div>
                 <div style={{ minWidth: 0 }}>
                   <div className="admin-stat-label">Total portfolio value</div>
@@ -967,9 +967,9 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="admin-card admin-stat-card">
+              <div className="admin-card admin-stat-card is-available">
                 <div className="admin-stat-icon is-available" aria-hidden="true">
-                  <Package size={22} />
+                  <Package size={26} />
                 </div>
                 <div style={{ minWidth: 0 }}>
                   <div className="admin-stat-label">Available watches</div>
@@ -979,9 +979,9 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="admin-card admin-stat-card">
+              <div className="admin-card admin-stat-card is-soldout">
                 <div className="admin-stat-icon is-soldout" aria-hidden="true">
-                  <ShoppingBag size={22} />
+                  <ShoppingBag size={26} />
                 </div>
                 <div style={{ minWidth: 0 }}>
                   <div className="admin-stat-label">Sold out watches</div>
