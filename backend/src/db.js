@@ -73,6 +73,40 @@ function normalizeDbShape(data) {
   return data;
 }
 
+const BCRYPT_HASH_RE = /^\$2[ab]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
+function getValidEnvAdminHash() {
+  const raw = (process.env.ADMIN_PASSWORD_HASH || '').trim().replace(/^["']|["']$/g, '');
+  if (!raw) return '';
+  if (!BCRYPT_HASH_RE.test(raw)) {
+    console.warn('[WatchLab Security] ADMIN_PASSWORD_HASH is set but is not a valid bcrypt hash; ignoring.');
+    return '';
+  }
+  return raw;
+}
+
+function applyEnvAdminHashOverride(db) {
+  const envHash = getValidEnvAdminHash();
+  if (!envHash) return db;
+
+  const email = (process.env.ADMIN_EMAIL || 'admin@watchlabcebu.com').trim();
+  if (db.admins.length === 0) {
+    db.admins.push({
+      id: 1,
+      email,
+      password_hash: envHash,
+      created_at: new Date().toISOString()
+    });
+    saveDatabase(db);
+    console.log('[WatchLab Security] Initialized admin account from ADMIN_PASSWORD_HASH.');
+  } else if (db.admins[0].password_hash !== envHash) {
+    db.admins[0].password_hash = envHash;
+    saveDatabase(db);
+    console.log('[WatchLab Security] Rotated admin password hash from ADMIN_PASSWORD_HASH (watches & transactions unchanged).');
+  }
+  return db;
+}
+
 function loadDatabase() {
   if (memoryDb && Array.isArray(memoryDb.admins) && Array.isArray(memoryDb.watches)) {
     return memoryDb;
@@ -81,13 +115,13 @@ function loadDatabase() {
   try {
     if (fs.existsSync(dbPath)) {
       const raw = fs.readFileSync(dbPath, 'utf8');
-      memoryDb = normalizeDbShape(JSON.parse(raw));
+      memoryDb = applyEnvAdminHashOverride(normalizeDbShape(JSON.parse(raw)));
       return memoryDb;
     }
     const seedPath = path.join(__dirname, '..', 'watchlab.json');
     if (seedPath !== dbPath && fs.existsSync(seedPath)) {
       const raw = fs.readFileSync(seedPath, 'utf8');
-      memoryDb = normalizeDbShape(JSON.parse(raw));
+      memoryDb = applyEnvAdminHashOverride(normalizeDbShape(JSON.parse(raw)));
       saveDatabase(memoryDb);
       return memoryDb;
     }
