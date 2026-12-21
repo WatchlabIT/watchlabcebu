@@ -79,7 +79,7 @@
       ]
     },
     {
-      "source": "/(portal|access/.*)",
+      "source": "/(portal|watchlab-portal-bea-cebu-access-x99)",
       "headers": [
         {
           "key": "X-Robots-Tag",

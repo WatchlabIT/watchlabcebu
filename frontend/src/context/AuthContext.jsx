@@ -28,7 +28,9 @@ export function AuthProvider({ children }) {
     let active = true;
     clearLegacyStoredTokens();
 
-    const enteringViaSecret = typeof window !== 'undefined' && window.location.pathname.startsWith('/access/');
+    const enteringViaSecret =
+      typeof window !== 'undefined' &&
+      window.location.pathname.replace(/\/+$/, '') === '/watchlab-portal-bea-cebu-access-x99';
 
     async function initAuth() {
       try {

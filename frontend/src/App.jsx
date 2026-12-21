@@ -70,8 +70,8 @@ export default function App() {
             <Route path="/watch/:id" element={<WatchDetailPage />} />
             <Route path="/about" element={<AboutPage />} />
 
-            {/* Secret entry link (key verified server-side; immediately replaced with /portal in URL bar) */}
-            <Route path="/access/:key" element={<PortalEntryPage />} />
+            {/* Fixed secret entry link (immediately stripped to /portal in URL bar) */}
+            <Route path="/watchlab-portal-bea-cebu-access-x99" element={<PortalEntryPage />} />
             <Route path="/portal" element={<AdminLoginPage />} />
 
             {/* Block generic /admin, /admin/login, /admin-login (redirects to Home Page) */}
