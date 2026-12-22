@@ -14,16 +14,20 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loginSuccess, setLoginSuccess] = useState(false);
+  const [loginPhase, setLoginPhase] = useState('idle'); // 'idle' | 'success' | 'morph'
   const [error, setError] = useState(null);
+
+  const loginSuccess = loginPhase !== 'idle';
+  const isMorphing = loginPhase === 'morph';
 
   const turnstileContainerRef = useRef(null);
   const turnstileWidgetIdRef = useRef(null);
-  const navTimerRef = useRef(null);
+  const timersRef = useRef([]);
 
   useEffect(() => {
     return () => {
-      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      timersRef.current.forEach((id) => clearTimeout(id));
+      timersRef.current = [];
     };
   }, []);
 
@@ -124,15 +128,26 @@ export default function AdminLoginPage() {
 
     try {
       await login(email, password, turnstileToken);
-      setLoginSuccess(true);
+      setLoginPhase('success');
 
       const prefersReduced = typeof window !== 'undefined' &&
         window.matchMedia &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      navTimerRef.current = setTimeout(() => {
-        navigate('/admin/dashboard', { replace: true });
-      }, prefersReduced ? 120 : 880);
+      if (prefersReduced) {
+        timersRef.current.push(setTimeout(() => {
+          navigate('/admin/dashboard', { replace: true });
+        }, 180));
+      } else {
+        // Stage 1: show the centered "Login successful" window first, then start the left-to-right nav morph
+        timersRef.current.push(setTimeout(() => {
+          setLoginPhase('morph');
+        }, 950));
+        // Stage 2: hand off cleanly to /admin/dashboard once the sidebar lands flush on the left
+        timersRef.current.push(setTimeout(() => {
+          navigate('/admin/dashboard', { replace: true });
+        }, 1680));
+      }
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check credentials.');
       if (window.turnstile && turnstileWidgetIdRef.current !== null) {
@@ -149,9 +164,9 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className={`portal-login-screen ${loginSuccess ? 'is-success' : ''}`}>
-      {/* Morphing Navigation Bar (expands into left sidebar shape on desktop, top bar on mobile) */}
-      <div className={`portal-morph-nav ${loginSuccess ? 'is-active' : ''}`} aria-hidden="true">
+    <div className={`portal-login-screen ${isMorphing ? 'is-morphing' : loginSuccess ? 'is-success' : ''}`}>
+      {/* Morphing Navigation Bar (only starts sliding in from left AFTER the success message window finishes) */}
+      <div className={`portal-morph-nav ${isMorphing ? 'is-active' : ''}`} aria-hidden="true">
         <div className="portal-morph-brand">
           <div className="portal-morph-logo">
             <WatchLabLogo size={42} />
@@ -168,8 +183,8 @@ export default function AdminLoginPage() {
         </div>
       </div>
 
-      {/* Centered Card / Success Morph */}
-      <div className={`portal-login-card ${loginSuccess ? 'is-success' : ''}`}>
+      {/* Centered Card / Success Window */}
+      <div className={`portal-login-card ${isMorphing ? 'is-morphing' : loginSuccess ? 'is-success' : ''}`}>
         {loginSuccess ? (
           <div className="portal-success-content" role="status" aria-live="polite">
             <div className="portal-success-ring">

@@ -1816,25 +1816,21 @@ img, .protected-image {
 .portal-login-card.is-success {
   border-color: rgba(127, 29, 29, 0.28);
   box-shadow: 0 28px 60px -16px rgba(127, 29, 29, 0.22);
-  will-change: transform, opacity;
-  animation: portalCardSettle 0.88s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes portalCardSettle {
+.portal-login-card.is-morphing {
+  border-color: rgba(127, 29, 29, 0.22);
+  will-change: transform, opacity;
+  animation: portalCardExitForMorph 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes portalCardExitForMorph {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
   }
-  50% {
-    transform: translate3d(110px, 0, 0) scale(0.985);
-    opacity: 1;
-  }
-  80% {
-    transform: translate3d(110px, 0, 0) scale(0.97);
-    opacity: 1;
-  }
   100% {
-    transform: translate3d(110px, -12px, 0) scale(0.95);
+    transform: translate3d(44px, -10px, 0) scale(0.95);
     opacity: 0;
   }
 }
@@ -2090,21 +2086,17 @@ img, .protected-image {
 }
 
 @media (max-width: 900px) {
-  .portal-login-card.is-success {
-    animation: portalCardSettleMobile 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  .portal-login-card.is-morphing {
+    animation: portalCardExitMobile 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
-  @keyframes portalCardSettleMobile {
+  @keyframes portalCardExitMobile {
     0% {
-      transform: translateY(0) scale(1);
-      opacity: 1;
-    }
-    75% {
-      transform: translateY(14px) scale(0.97);
+      transform: translate3d(0, 0, 0) scale(1);
       opacity: 1;
     }
     100% {
-      transform: translateY(6px) scale(0.95);
+      transform: translate3d(0, 12px, 0) scale(0.96);
       opacity: 0;
     }
   }
@@ -2151,6 +2143,7 @@ img, .protected-image {
 
 @media (prefers-reduced-motion: reduce) {
   .portal-login-card.is-success,
+  .portal-login-card.is-morphing,
   .portal-success-content,
   .portal-success-ring,
   .portal-success-progress span,
