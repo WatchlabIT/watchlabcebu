@@ -30,6 +30,7 @@ export function AuthProvider({ children }) {
   const location = useLocation();
   const initialPath = getInitialPath();
   const [admin, setAdmin] = useState(null);
+  const [justLoggedIn, setJustLoggedIn] = useState(false);
   const [loading, setLoading] = useState(() => initialPath.startsWith('/admin') || initialPath === '/portal');
   const [portalUnlocked, setPortalUnlocked] = useState(false);
   const [portalChecking, setPortalChecking] = useState(() => initialPath === '/portal' || initialPath === SECRET_ENTRY_PATH);
@@ -124,11 +125,16 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const clearJustLoggedIn = useCallback(() => {
+    setJustLoggedIn(false);
+  }, []);
+
   const login = async (email, password, turnstileToken = '') => {
     clearLegacyStoredTokens();
     const data = await apiLoginAdmin(email, password, turnstileToken);
     sessionCheckedRef.current = true;
     portalCheckedRef.current = false;
+    setJustLoggedIn(true);
     setAdmin(data.admin);
     setPortalUnlocked(false);
     return data;
@@ -139,6 +145,7 @@ export function AuthProvider({ children }) {
     await apiLogoutAdmin();
     sessionCheckedRef.current = true;
     portalCheckedRef.current = false;
+    setJustLoggedIn(false);
     setAdmin(null);
     setPortalUnlocked(false);
   };
@@ -149,6 +156,8 @@ export function AuthProvider({ children }) {
         admin,
         loading,
         isAuthenticated: !!admin,
+        justLoggedIn,
+        clearJustLoggedIn,
         portalUnlocked,
         portalChecking,
         unlockPortal,

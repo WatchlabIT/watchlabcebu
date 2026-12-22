@@ -22,7 +22,17 @@ import { useAuth } from '../context/AuthContext';
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, justLoggedIn, clearJustLoggedIn } = useAuth();
+  const [enteringAfterLogin, setEnteringAfterLogin] = useState(justLoggedIn);
+
+  useEffect(() => {
+    if (!enteringAfterLogin) return;
+    const timer = setTimeout(() => {
+      setEnteringAfterLogin(false);
+      clearJustLoggedIn();
+    }, 950);
+    return () => clearTimeout(timer);
+  }, [enteringAfterLogin, clearJustLoggedIn]);
 
   const [watches, setWatches] = useState([]);
   const [transactions, setTransactions] = useState([]);
@@ -1014,7 +1024,7 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className="admin-shell">
+    <div className={`admin-shell ${enteringAfterLogin ? 'is-entering' : ''}`}>
       {/* Left Sidebar (collapses into top bar on mobile) */}
       <aside className="admin-sidebar" aria-label="Admin navigation">
         <div className="admin-sidebar-header">

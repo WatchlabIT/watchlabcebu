@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
-import { Lock, Mail, AlertCircle, ArrowLeft } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ArrowLeft, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import WatchLabLogo from '../components/WatchLabLogo';
 
@@ -8,16 +8,24 @@ const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim(
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
-  const { login, isAuthenticated, loading: authLoading, portalUnlocked, portalChecking } = useAuth();
+  const { login, isAuthenticated, justLoggedIn, loading: authLoading, portalUnlocked, portalChecking } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
   const [error, setError] = useState(null);
 
   const turnstileContainerRef = useRef(null);
   const turnstileWidgetIdRef = useRef(null);
+  const navTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   // Prevent search engines from indexing the portal page
   useEffect(() => {
@@ -32,7 +40,7 @@ export default function AdminLoginPage() {
 
   // Load Cloudflare Turnstile only when unlocked and VITE_TURNSTILE_SITE_KEY is configured
   useEffect(() => {
-    if (!TURNSTILE_SITE_KEY || !portalUnlocked) return;
+    if (!TURNSTILE_SITE_KEY || !portalUnlocked || loginSuccess) return;
 
     const renderWidget = () => {
       if (!window.turnstile || !turnstileContainerRef.current) return;
@@ -74,13 +82,14 @@ export default function AdminLoginPage() {
         turnstileWidgetIdRef.current = null;
       }
     };
-  }, [portalUnlocked]);
+  }, [portalUnlocked, loginSuccess]);
 
-  if (isAuthenticated) {
+  // Allow the smooth login-success morph animation to play before switching routes
+  if (isAuthenticated && !loginSuccess && !justLoggedIn) {
     return <Navigate to="/admin/dashboard" replace />;
   }
 
-  if (authLoading || portalChecking) {
+  if ((authLoading || portalChecking) && !loginSuccess) {
     return (
       <div style={{
         minHeight: '100vh',
@@ -98,12 +107,13 @@ export default function AdminLoginPage() {
   }
 
   // Silently redirect away unless unlocked via the server-verified secret link
-  if (!portalUnlocked) {
+  if (!portalUnlocked && !loginSuccess && !isAuthenticated) {
     return <Navigate to="/" replace />;
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loginSuccess) return;
     if (TURNSTILE_SITE_KEY && !turnstileToken) {
       setError('Please complete the security verification challenge.');
       return;
@@ -114,7 +124,15 @@ export default function AdminLoginPage() {
 
     try {
       await login(email, password, turnstileToken);
-      navigate('/admin/dashboard');
+      setLoginSuccess(true);
+
+      const prefersReduced = typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      navTimerRef.current = setTimeout(() => {
+        navigate('/admin/dashboard', { replace: true });
+      }, prefersReduced ? 120 : 880);
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check credentials.');
       if (window.turnstile && turnstileWidgetIdRef.current !== null) {
@@ -131,147 +149,166 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '32px 16px',
-      gap: '20px',
-      background: 'radial-gradient(circle at 50% 20%, rgba(127, 29, 29, 0.1) 0%, #F9FAFB 62%)'
-    }}>
-      <div style={{
-        maxWidth: '440px',
-        width: '100%',
-        padding: '40px 36px',
-        borderRadius: '20px',
-        background: '#FFFFFF',
-        border: '1px solid var(--border-subtle)',
-        boxShadow: '0 20px 45px -12px rgba(127, 29, 29, 0.16), 0 4px 14px rgba(0, 0, 0, 0.04)'
-      }}>
-        {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
-            <div style={{
-              borderRadius: '50%',
-              padding: '3px',
-              background: 'var(--maroon-gradient)',
-              boxShadow: '0 8px 20px rgba(127, 29, 29, 0.25)',
-              display: 'inline-flex'
-            }}>
-              <WatchLabLogo size={64} />
-            </div>
+    <div className={`portal-login-screen ${loginSuccess ? 'is-success' : ''}`}>
+      {/* Morphing Navigation Bar (expands into left sidebar shape on desktop, top bar on mobile) */}
+      <div className={`portal-morph-nav ${loginSuccess ? 'is-active' : ''}`} aria-hidden="true">
+        <div className="portal-morph-brand">
+          <div className="portal-morph-logo">
+            <WatchLabLogo size={42} />
           </div>
-          <h1 className="font-serif gradient-text" style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '6px' }}>
-            WatchLab Admin Portal
-          </h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
-            Owner Sign-In for Watch Catalog Management
-          </p>
+          <div className="portal-morph-title">
+            <span>Watch Lab</span>{' '}<span>Cebu</span>
+          </div>
         </div>
-
-        {/* Error Notification */}
-        {error && (
-          <div
-            role="alert"
-            style={{
-              padding: '12px 14px',
-              borderRadius: '10px',
-              background: '#FEF2F2',
-              border: '1px solid #FECACA',
-              color: '#991B1B',
-              fontSize: '0.88rem',
-              fontWeight: 500,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              marginBottom: '20px'
-            }}
-          >
-            <AlertCircle size={18} style={{ flexShrink: 0 }} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Login Form */}
-        <form onSubmit={handleSubmit}>
-          <div className="form-group" style={{ marginBottom: '18px' }}>
-            <label className="form-label" htmlFor="admin-login-email">Admin Email</label>
-            <div style={{ position: 'relative' }}>
-              <Mail size={18} color="var(--text-muted)" aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-              <input
-                id="admin-login-email"
-                name="email"
-                type="email"
-                required
-                autoComplete="username"
-                maxLength={254}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="form-input"
-                style={{ paddingLeft: '42px', minHeight: '46px', borderRadius: '10px' }}
-                placeholder="Email"
-              />
-            </div>
-          </div>
-
-          <div className="form-group" style={{ marginBottom: TURNSTILE_SITE_KEY ? '20px' : '24px' }}>
-            <label className="form-label" htmlFor="admin-login-password">Password</label>
-            <div style={{ position: 'relative' }}>
-              <Lock size={18} color="var(--text-muted)" aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-              <input
-                id="admin-login-password"
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                maxLength={200}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="form-input"
-                style={{ paddingLeft: '42px', minHeight: '46px', borderRadius: '10px' }}
-                placeholder="Password"
-              />
-            </div>
-          </div>
-
-          {TURNSTILE_SITE_KEY && (
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
-              <div ref={turnstileContainerRef} />
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
-            className="btn btn-maroon"
-            style={{ width: '100%', padding: '14px', minHeight: '48px', fontSize: '0.98rem', borderRadius: '12px' }}
-          >
-            {loading ? 'Authenticating...' : 'Sign In To Dashboard'}
-          </button>
-        </form>
-
-        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.78rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-          Restricted access • WatchLab Cebu Owner Portal
+        <div className="portal-morph-links">
+          <span className="portal-morph-pill is-active">Inventory</span>
+          <span className="portal-morph-pill">Watch brands</span>
+          <span className="portal-morph-pill">Featured transactions</span>
+          <span className="portal-morph-pill">About page</span>
         </div>
       </div>
 
-      <Link
-        to="/"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          fontSize: '0.88rem',
-          fontWeight: 600,
-          color: 'var(--maroon-primary)',
-          textDecoration: 'none'
-        }}
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        <span>Back to Watch Lab Cebu</span>
-      </Link>
+      {/* Centered Card / Success Morph */}
+      <div className={`portal-login-card ${loginSuccess ? 'is-success' : ''}`}>
+        {loginSuccess ? (
+          <div className="portal-success-content" role="status" aria-live="polite">
+            <div className="portal-success-ring">
+              <Check size={34} strokeWidth={3} aria-hidden="true" />
+            </div>
+            <h1 className="portal-success-title">Login successful</h1>
+            <p className="portal-success-subtitle">Opening your Watch Lab dashboard...</p>
+            <div className="portal-success-progress">
+              <span />
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Header */}
+            <div style={{ textAlign: 'center', marginBottom: '28px' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+                <div style={{
+                  borderRadius: '50%',
+                  padding: '3px',
+                  background: 'var(--maroon-gradient)',
+                  boxShadow: '0 8px 20px rgba(127, 29, 29, 0.25)',
+                  display: 'inline-flex'
+                }}>
+                  <WatchLabLogo size={64} />
+                </div>
+              </div>
+              <h1 className="font-serif gradient-text" style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '6px' }}>
+                WatchLab Admin Portal
+              </h1>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
+                Owner Sign-In for Watch Catalog Management
+              </p>
+            </div>
+
+            {/* Error Notification */}
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#991B1B',
+                  fontSize: '0.88rem',
+                  fontWeight: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  marginBottom: '20px'
+                }}
+              >
+                <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Login Form */}
+            <form onSubmit={handleSubmit}>
+              <div className="form-group" style={{ marginBottom: '18px' }}>
+                <label className="form-label" htmlFor="admin-login-email">Admin Email</label>
+                <div style={{ position: 'relative' }}>
+                  <Mail size={18} color="var(--text-muted)" aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                  <input
+                    id="admin-login-email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    maxLength={254}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="form-input"
+                    style={{ paddingLeft: '42px', minHeight: '46px', borderRadius: '10px' }}
+                    placeholder="Email"
+                  />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ marginBottom: TURNSTILE_SITE_KEY ? '20px' : '24px' }}>
+                <label className="form-label" htmlFor="admin-login-password">Password</label>
+                <div style={{ position: 'relative' }}>
+                  <Lock size={18} color="var(--text-muted)" aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                  <input
+                    id="admin-login-password"
+                    name="password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    maxLength={200}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="form-input"
+                    style={{ paddingLeft: '42px', minHeight: '46px', borderRadius: '10px' }}
+                    placeholder="Password"
+                  />
+                </div>
+              </div>
+
+              {TURNSTILE_SITE_KEY && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
+                  <div ref={turnstileContainerRef} />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
+                className="btn btn-maroon"
+                style={{ width: '100%', padding: '14px', minHeight: '48px', fontSize: '0.98rem', borderRadius: '12px' }}
+              >
+                {loading ? 'Authenticating...' : 'Sign In To Dashboard'}
+              </button>
+            </form>
+
+            <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              Restricted access • WatchLab Cebu Owner Portal
+            </div>
+          </>
+        )}
+      </div>
+
+      {!loginSuccess && (
+        <Link
+          to="/"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '0.88rem',
+            fontWeight: 600,
+            color: 'var(--maroon-primary)',
+            textDecoration: 'none'
+          }}
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>Back to Watch Lab Cebu</span>
+        </Link>
+      )}
     </div>
   );
 }
