@@ -33,11 +33,15 @@ function ProtectedAdminRoute({ children }) {
 
 function AppLayout() {
   const location = useLocation();
-  const isAdminDashboard = location.pathname.replace(/\/+$/, '') === '/admin/dashboard';
+  const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
+  const hidePublicChrome =
+    cleanPath === '/admin/dashboard' ||
+    cleanPath === '/portal' ||
+    cleanPath === '/watchlab-portal-bea-cebu-access-x99';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      {!isAdminDashboard && <Navbar />}
+      {!hidePublicChrome && <Navbar />}
 
       <main style={{ flexGrow: 1 }}>
         <Routes>
@@ -96,8 +100,8 @@ function AppLayout() {
         </Routes>
       </main>
 
-      {!isAdminDashboard && <Footer />}
-      {!isAdminDashboard && <FloatingAiAgent />}
+      {!hidePublicChrome && <Footer />}
+      {!hidePublicChrome && <FloatingAiAgent />}
     </div>
   );
 }

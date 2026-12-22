@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
-import { Lock, Mail, AlertCircle } from 'lucide-react';
+import { Link, useNavigate, Navigate } from 'react-router-dom';
+import { Lock, Mail, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import WatchLabLogo from '../components/WatchLabLogo';
 
@@ -82,7 +82,15 @@ export default function AdminLoginPage() {
 
   if (authLoading || portalChecking) {
     return (
-      <div style={{ minHeight: '65vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '12px',
+        background: 'radial-gradient(circle at 50% 25%, rgba(127, 29, 29, 0.08) 0%, #F9FAFB 65%)'
+      }}>
         <div className="spin" style={{ width: '36px', height: '36px', border: '3px solid var(--border-subtle)', borderTopColor: 'var(--maroon-primary)', borderRadius: '50%' }} />
         <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: 600 }}>Verifying Access...</div>
       </div>
@@ -124,46 +132,63 @@ export default function AdminLoginPage() {
 
   return (
     <div style={{
-      minHeight: 'calc(100vh - 160px)',
+      minHeight: '100vh',
       display: 'flex',
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: '40px 16px'
+      padding: '32px 16px',
+      gap: '20px',
+      background: 'radial-gradient(circle at 50% 20%, rgba(127, 29, 29, 0.1) 0%, #F9FAFB 62%)'
     }}>
-      <div className="glass-card" style={{
+      <div style={{
         maxWidth: '440px',
         width: '100%',
-        padding: '40px',
-        borderRadius: '24px',
-        border: '1px solid var(--border-subtle)'
+        padding: '40px 36px',
+        borderRadius: '20px',
+        background: '#FFFFFF',
+        border: '1px solid var(--border-subtle)',
+        boxShadow: '0 20px 45px -12px rgba(127, 29, 29, 0.16), 0 4px 14px rgba(0, 0, 0, 0.04)'
       }}>
         {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
+        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
-            <WatchLabLogo size={64} />
+            <div style={{
+              borderRadius: '50%',
+              padding: '3px',
+              background: 'var(--maroon-gradient)',
+              boxShadow: '0 8px 20px rgba(127, 29, 29, 0.25)',
+              display: 'inline-flex'
+            }}>
+              <WatchLabLogo size={64} />
+            </div>
           </div>
-          <h1 className="font-serif gradient-text" style={{ fontSize: '1.8rem', fontWeight: 700, marginBottom: '6px' }}>
+          <h1 className="font-serif gradient-text" style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '6px' }}>
             WatchLab Admin Portal
           </h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
             Owner Sign-In for Watch Catalog Management
           </p>
         </div>
 
         {/* Error Notification */}
         {error && (
-          <div style={{
-            padding: '12px 16px',
-            borderRadius: '8px',
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#F87171',
-            fontSize: '0.88rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            marginBottom: '24px'
-          }}>
+          <div
+            role="alert"
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              color: '#991B1B',
+              fontSize: '0.88rem',
+              fontWeight: 500,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              marginBottom: '20px'
+            }}
+          >
             <AlertCircle size={18} style={{ flexShrink: 0 }} />
             <span>{error}</span>
           </div>
@@ -171,11 +196,13 @@ export default function AdminLoginPage() {
 
         {/* Login Form */}
         <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label">Admin Email</label>
+          <div className="form-group" style={{ marginBottom: '18px' }}>
+            <label className="form-label" htmlFor="admin-login-email">Admin Email</label>
             <div style={{ position: 'relative' }}>
-              <Mail size={18} color="var(--text-muted)" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
+              <Mail size={18} color="var(--text-muted)" aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
               <input
+                id="admin-login-email"
+                name="email"
                 type="email"
                 required
                 autoComplete="username"
@@ -183,17 +210,19 @@ export default function AdminLoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="form-input"
-                style={{ paddingLeft: '42px' }}
+                style={{ paddingLeft: '42px', minHeight: '46px', borderRadius: '10px' }}
                 placeholder="Email"
               />
             </div>
           </div>
 
-          <div className="form-group" style={{ marginBottom: TURNSTILE_SITE_KEY ? '20px' : '28px' }}>
-            <label className="form-label">Password</label>
+          <div className="form-group" style={{ marginBottom: TURNSTILE_SITE_KEY ? '20px' : '24px' }}>
+            <label className="form-label" htmlFor="admin-login-password">Password</label>
             <div style={{ position: 'relative' }}>
-              <Lock size={18} color="var(--text-muted)" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
+              <Lock size={18} color="var(--text-muted)" aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
               <input
+                id="admin-login-password"
+                name="password"
                 type="password"
                 required
                 autoComplete="current-password"
@@ -201,7 +230,7 @@ export default function AdminLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="form-input"
-                style={{ paddingLeft: '42px' }}
+                style={{ paddingLeft: '42px', minHeight: '46px', borderRadius: '10px' }}
                 placeholder="Password"
               />
             </div>
@@ -216,16 +245,33 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
-            className="btn btn-red"
-            style={{ width: '100%', padding: '14px', fontSize: '1rem', borderRadius: '30px' }}
+            className="btn btn-maroon"
+            style={{ width: '100%', padding: '14px', minHeight: '48px', fontSize: '0.98rem', borderRadius: '12px' }}
           >
             {loading ? 'Authenticating...' : 'Sign In To Dashboard'}
           </button>
         </form>
-        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-          🔒 Restricted access. Protected owner portal for WatchLab Cebu.
+
+        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.78rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+          Restricted access • WatchLab Cebu Owner Portal
         </div>
       </div>
+
+      <Link
+        to="/"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          fontSize: '0.88rem',
+          fontWeight: 600,
+          color: 'var(--maroon-primary)',
+          textDecoration: 'none'
+        }}
+      >
+        <ArrowLeft size={16} aria-hidden="true" />
+        <span>Back to Watch Lab Cebu</span>
+      </Link>
     </div>
   );
 }
