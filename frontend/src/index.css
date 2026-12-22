@@ -1814,27 +1814,27 @@ img, .protected-image {
 }
 
 .portal-login-card.is-success {
-  transform: translateX(110px) scale(0.96);
-  border-color: rgba(127, 29, 29, 0.3);
-  box-shadow: 0 28px 60px -16px rgba(127, 29, 29, 0.25);
-  animation: portalCardSettle 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  border-color: rgba(127, 29, 29, 0.28);
+  box-shadow: 0 28px 60px -16px rgba(127, 29, 29, 0.22);
+  will-change: transform, opacity;
+  animation: portalCardSettle 0.88s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes portalCardSettle {
   0% {
-    transform: translateX(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
   }
-  42% {
-    transform: translateX(110px) scale(0.98);
+  50% {
+    transform: translate3d(110px, 0, 0) scale(0.985);
     opacity: 1;
   }
-  82% {
-    transform: translateX(110px) scale(0.96);
+  80% {
+    transform: translate3d(110px, 0, 0) scale(0.97);
     opacity: 1;
   }
   100% {
-    transform: translateX(110px) translateY(-18px) scale(0.94);
+    transform: translate3d(110px, -12px, 0) scale(0.95);
     opacity: 0;
   }
 }
@@ -1929,61 +1929,47 @@ img, .protected-image {
   }
 }
 
-/* Morphing Navigation Bar: starts as a slim top pill, morphs seamlessly into the 220px left sidebar */
+/* Morphing Navigation Bar: slides cleanly in from outside left to right (pure GPU transform, zero reflow) */
 .portal-morph-nav {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100vw;
-  height: 68px;
+  width: 220px;
+  height: 100vh;
   background: var(--maroon-gradient);
   color: #FFFFFF;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  padding: 0 24px;
-  gap: 24px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 28px 16px 24px;
+  gap: 26px;
   z-index: 15;
   opacity: 0;
-  transform: translateY(-100%);
+  transform: translate3d(-105%, 0, 0);
+  will-change: transform, opacity;
   pointer-events: none;
-  box-shadow: 4px 0 28px rgba(69, 10, 10, 0.25);
+  box-shadow: 8px 0 32px rgba(69, 10, 10, 0.24);
+  border-radius: 0 28px 28px 0;
 }
 
 .portal-morph-nav.is-active {
-  animation: navMorphToSidebar 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: navSlideInFromLeft 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes navMorphToSidebar {
+@keyframes navSlideInFromLeft {
   0% {
-    opacity: 0;
-    transform: translateY(-100%);
-    width: 100vw;
-    height: 68px;
-    border-radius: 0 0 20px 20px;
-    padding: 0 24px;
-    flex-direction: row;
-    align-items: center;
+    opacity: 0.85;
+    transform: translate3d(-105%, 0, 0);
+    border-radius: 0 28px 28px 0;
   }
-  26% {
+  70% {
     opacity: 1;
-    transform: translateY(0);
-    width: 100vw;
-    height: 68px;
-    border-radius: 0 0 20px 20px;
-    padding: 0 24px;
-    flex-direction: row;
-    align-items: center;
+    border-radius: 0 10px 10px 0;
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
-    width: 220px;
-    height: 100vh;
+    transform: translate3d(0, 0, 0);
     border-radius: 0;
-    padding: 28px 16px 24px;
-    flex-direction: column;
-    align-items: stretch;
   }
 }
 
@@ -1991,6 +1977,7 @@ img, .protected-image {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 0 4px;
   flex-shrink: 0;
 }
 
@@ -2016,19 +2003,6 @@ img, .protected-image {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  opacity: 0;
-  transform: translateY(10px);
-}
-
-.portal-morph-nav.is-active .portal-morph-links {
-  animation: portalLinksReveal 0.36s ease 0.44s forwards;
-}
-
-@keyframes portalLinksReveal {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .portal-morph-pill {
@@ -2041,6 +2015,25 @@ img, .protected-image {
   display: flex;
   align-items: center;
   white-space: nowrap;
+  opacity: 0;
+  transform: translate3d(-16px, 0, 0);
+  will-change: transform, opacity;
+}
+
+.portal-morph-nav.is-active .portal-morph-pill {
+  animation: portalLinksReveal 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.portal-morph-nav.is-active .portal-morph-pill:nth-child(1) { animation-delay: 0.16s; }
+.portal-morph-nav.is-active .portal-morph-pill:nth-child(2) { animation-delay: 0.22s; }
+.portal-morph-nav.is-active .portal-morph-pill:nth-child(3) { animation-delay: 0.28s; }
+.portal-morph-nav.is-active .portal-morph-pill:nth-child(4) { animation-delay: 0.34s; }
+
+@keyframes portalLinksReveal {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .portal-morph-pill.is-active {
@@ -2116,22 +2109,27 @@ img, .protected-image {
     }
   }
 
+  .portal-morph-nav {
+    width: 100vw;
+    height: 64px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 16px;
+    border-radius: 0;
+  }
+
   .portal-morph-nav.is-active {
-    animation: navMorphMobile 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: navMorphMobile 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   @keyframes navMorphMobile {
     from {
-      opacity: 0;
-      transform: translateY(-100%);
-      width: 100vw;
-      height: 64px;
+      opacity: 0.85;
+      transform: translate3d(-105%, 0, 0);
     }
     to {
       opacity: 1;
-      transform: translateY(0);
-      width: 100vw;
-      height: 64px;
+      transform: translate3d(0, 0, 0);
     }
   }
 
@@ -2157,7 +2155,7 @@ img, .protected-image {
   .portal-success-ring,
   .portal-success-progress span,
   .portal-morph-nav.is-active,
-  .portal-morph-nav.is-active .portal-morph-links,
+  .portal-morph-nav.is-active .portal-morph-pill,
   .admin-shell.is-entering .admin-nav-item,
   .admin-shell.is-entering .admin-main > * {
     animation-duration: 0.01ms !important;
