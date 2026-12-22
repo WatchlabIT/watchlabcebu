@@ -1333,7 +1333,7 @@ export default function AdminDashboardPage() {
 
             {/* Homepage Hero Panel */}
             <section className="admin-card admin-hero-card" aria-label="Homepage featured watch">
-              <div className="admin-hero-main">
+              <div className="admin-hero-main is-morph-key" key={featuredWatch ? featuredWatch.id : 'none'}>
                 <div className="admin-hero-thumb">
                   {featuredWatch ? (
                     <ProtectedImage

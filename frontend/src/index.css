@@ -1938,6 +1938,12 @@ img, .protected-image {
   animation: adminDetailMorph 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Override only animation-name so direct-child cards (Featured hero + Table card)
+   keep their timing, fill-mode, and stagger delay while morphing radius + transform + opacity. */
+.admin-shell.is-entering .admin-main > .admin-card {
+  animation-name: adminCardMorph;
+}
+
 .admin-shell.is-entering .admin-main > *:nth-child(1) { animation-delay: 0s; }
 .admin-shell.is-entering .admin-main > *:nth-child(2) { animation-delay: 0.05s; }
 .admin-shell.is-entering .admin-main > *:nth-child(3) { animation-delay: 0.10s; }
@@ -1955,8 +1961,21 @@ img, .protected-image {
   }
 }
 
-.admin-shell.is-entering .admin-card {
-  animation: adminCardRadiusMorph 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes adminCardMorph {
+  0% {
+    opacity: 0.35;
+    transform: translate3d(-18px, 12px, 0) scale(0.965);
+    border-radius: 26px;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    border-radius: 14px;
+  }
+}
+
+.admin-shell.is-entering .admin-stat-card {
+  animation: adminCardRadiusMorph 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
 }
 
 @keyframes adminCardRadiusMorph {
@@ -1965,6 +1984,45 @@ img, .protected-image {
   }
   100% {
     border-radius: 14px;
+  }
+}
+
+.admin-shell.is-entering .admin-table tbody tr {
+  will-change: transform, opacity;
+  animation: adminRowMorph 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+}
+
+.admin-shell.is-entering .admin-table tbody tr:nth-child(1) { animation-delay: 0.14s; }
+.admin-shell.is-entering .admin-table tbody tr:nth-child(2) { animation-delay: 0.17s; }
+.admin-shell.is-entering .admin-table tbody tr:nth-child(3) { animation-delay: 0.20s; }
+.admin-shell.is-entering .admin-table tbody tr:nth-child(4) { animation-delay: 0.23s; }
+.admin-shell.is-entering .admin-table tbody tr:nth-child(5) { animation-delay: 0.26s; }
+.admin-shell.is-entering .admin-table tbody tr:nth-child(6) { animation-delay: 0.28s; }
+
+@keyframes adminRowMorph {
+  0% {
+    opacity: 0.35;
+    transform: translate3d(-12px, 8px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Smooth morph when swapping the featured homepage watch via the star toggle */
+.admin-hero-main.is-morph-key {
+  animation: adminHeroSwapMorph 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes adminHeroSwapMorph {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(-10px, 4px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -1990,7 +2048,9 @@ img, .protected-image {
   .portal-success-progress span,
   .admin-shell.is-entering .admin-sidebar,
   .admin-shell.is-entering .admin-main > *,
-  .admin-shell.is-entering .admin-card {
+  .admin-shell.is-entering .admin-stat-card,
+  .admin-shell.is-entering .admin-table tbody tr,
+  .admin-hero-main.is-morph-key {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
