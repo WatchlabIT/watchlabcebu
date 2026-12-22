@@ -7,27 +7,28 @@ import { useAuth } from '../context/AuthContext';
 export default function PortalEntryPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { unlockPortal, isAuthenticated } = useAuth();
+  const { unlockPortal, isAuthenticated, markSecretEntry } = useAuth();
   const startedRef = useRef(false);
 
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
 
-    if (isAuthenticated) {
-      navigate('/admin/dashboard', { replace: true });
-      return;
-    }
-
     const entryKey = location.pathname.replace(/^\/+|\/+$/g, '');
+
+    // Mark that this visit came from the secret link so logged-in admins also see the
+    // "Login successful" window followed by the left-to-right sidebar morph animation.
+    markSecretEntry();
 
     // Replace URL immediately so the secret path never stays visible in the address bar or Back history
     navigate('/portal', { replace: true });
 
-    if (entryKey) {
+    // Skip server portal-key cookie request if already authenticated in memory; on fresh load
+    // isAuthenticated is still false until /api/auth/me resolves, so verify in parallel.
+    if (!isAuthenticated && entryKey) {
       unlockPortal(entryKey);
     }
-  }, [location.pathname, isAuthenticated, navigate, unlockPortal]);
+  }, [location.pathname, isAuthenticated, navigate, unlockPortal, markSecretEntry]);
 
   return null;
 }

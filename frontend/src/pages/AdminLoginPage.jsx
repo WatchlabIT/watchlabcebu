@@ -8,7 +8,17 @@ const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim(
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
-  const { login, isAuthenticated, justLoggedIn, loading: authLoading, portalUnlocked, portalChecking } = useAuth();
+  const {
+    login,
+    isAuthenticated,
+    justLoggedIn,
+    markJustLoggedIn,
+    enteredViaSecretLink,
+    clearSecretEntry,
+    loading: authLoading,
+    portalUnlocked,
+    portalChecking
+  } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,18 +28,47 @@ export default function AdminLoginPage() {
   const [error, setError] = useState(null);
 
   const loginSuccess = loginPhase !== 'idle';
+  const displaySuccess = loginSuccess || (isAuthenticated && enteredViaSecretLink);
   const isMorphing = loginPhase === 'morph';
 
   const turnstileContainerRef = useRef(null);
   const turnstileWidgetIdRef = useRef(null);
-  const timersRef = useRef([]);
 
+  // Trigger the same two-stage transition when an already-logged-in admin opens the secret link
   useEffect(() => {
-    return () => {
-      timersRef.current.forEach((id) => clearTimeout(id));
-      timersRef.current = [];
-    };
-  }, []);
+    if (!authLoading && isAuthenticated && enteredViaSecretLink && loginPhase === 'idle') {
+      markJustLoggedIn();
+      clearSecretEntry();
+      setLoginPhase('success');
+    }
+  }, [authLoading, isAuthenticated, enteredViaSecretLink, loginPhase, markJustLoggedIn, clearSecretEntry]);
+
+  // Drive Stage 1 (success message window) -> Stage 2 (left-to-right sidebar morph) -> /admin/dashboard
+  useEffect(() => {
+    if (loginPhase === 'idle') return;
+
+    const prefersReduced = typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (loginPhase === 'success') {
+      const timer = setTimeout(() => {
+        if (prefersReduced) {
+          navigate('/admin/dashboard', { replace: true });
+        } else {
+          setLoginPhase('morph');
+        }
+      }, prefersReduced ? 180 : 950);
+      return () => clearTimeout(timer);
+    }
+
+    if (loginPhase === 'morph') {
+      const timer = setTimeout(() => {
+        navigate('/admin/dashboard', { replace: true });
+      }, 730);
+      return () => clearTimeout(timer);
+    }
+  }, [loginPhase, navigate]);
 
   // Prevent search engines from indexing the portal page
   useEffect(() => {
@@ -44,7 +83,7 @@ export default function AdminLoginPage() {
 
   // Load Cloudflare Turnstile only when unlocked and VITE_TURNSTILE_SITE_KEY is configured
   useEffect(() => {
-    if (!TURNSTILE_SITE_KEY || !portalUnlocked || loginSuccess) return;
+    if (!TURNSTILE_SITE_KEY || !portalUnlocked || displaySuccess) return;
 
     const renderWidget = () => {
       if (!window.turnstile || !turnstileContainerRef.current) return;
@@ -86,14 +125,14 @@ export default function AdminLoginPage() {
         turnstileWidgetIdRef.current = null;
       }
     };
-  }, [portalUnlocked, loginSuccess]);
+  }, [portalUnlocked, displaySuccess]);
 
   // Allow the smooth login-success morph animation to play before switching routes
-  if (isAuthenticated && !loginSuccess && !justLoggedIn) {
+  if (isAuthenticated && !displaySuccess && !justLoggedIn) {
     return <Navigate to="/admin/dashboard" replace />;
   }
 
-  if ((authLoading || portalChecking) && !loginSuccess) {
+  if ((authLoading || portalChecking) && !displaySuccess) {
     return (
       <div style={{
         minHeight: '100vh',
@@ -111,13 +150,13 @@ export default function AdminLoginPage() {
   }
 
   // Silently redirect away unless unlocked via the server-verified secret link
-  if (!portalUnlocked && !loginSuccess && !isAuthenticated) {
+  if (!portalUnlocked && !displaySuccess && !isAuthenticated) {
     return <Navigate to="/" replace />;
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (loginSuccess) return;
+    if (displaySuccess) return;
     if (TURNSTILE_SITE_KEY && !turnstileToken) {
       setError('Please complete the security verification challenge.');
       return;
@@ -129,25 +168,6 @@ export default function AdminLoginPage() {
     try {
       await login(email, password, turnstileToken);
       setLoginPhase('success');
-
-      const prefersReduced = typeof window !== 'undefined' &&
-        window.matchMedia &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      if (prefersReduced) {
-        timersRef.current.push(setTimeout(() => {
-          navigate('/admin/dashboard', { replace: true });
-        }, 180));
-      } else {
-        // Stage 1: show the centered "Login successful" window first, then start the left-to-right nav morph
-        timersRef.current.push(setTimeout(() => {
-          setLoginPhase('morph');
-        }, 950));
-        // Stage 2: hand off cleanly to /admin/dashboard once the sidebar lands flush on the left
-        timersRef.current.push(setTimeout(() => {
-          navigate('/admin/dashboard', { replace: true });
-        }, 1680));
-      }
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check credentials.');
       if (window.turnstile && turnstileWidgetIdRef.current !== null) {
@@ -164,7 +184,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className={`portal-login-screen ${isMorphing ? 'is-morphing' : loginSuccess ? 'is-success' : ''}`}>
+    <div className={`portal-login-screen ${isMorphing ? 'is-morphing' : displaySuccess ? 'is-success' : ''}`}>
       {/* Morphing Navigation Bar (only starts sliding in from left AFTER the success message window finishes) */}
       <div className={`portal-morph-nav ${isMorphing ? 'is-active' : ''}`} aria-hidden="true">
         <div className="portal-morph-brand">
@@ -184,8 +204,8 @@ export default function AdminLoginPage() {
       </div>
 
       {/* Centered Card / Success Window */}
-      <div className={`portal-login-card ${isMorphing ? 'is-morphing' : loginSuccess ? 'is-success' : ''}`}>
-        {loginSuccess ? (
+      <div className={`portal-login-card ${isMorphing ? 'is-morphing' : displaySuccess ? 'is-success' : ''}`}>
+        {displaySuccess ? (
           <div className="portal-success-content" role="status" aria-live="polite">
             <div className="portal-success-ring">
               <Check size={34} strokeWidth={3} aria-hidden="true" />
@@ -307,7 +327,7 @@ export default function AdminLoginPage() {
         )}
       </div>
 
-      {!loginSuccess && (
+      {!displaySuccess && (
         <Link
           to="/"
           style={{

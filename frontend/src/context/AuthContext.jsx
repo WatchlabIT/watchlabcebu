@@ -31,7 +31,8 @@ export function AuthProvider({ children }) {
   const initialPath = getInitialPath();
   const [admin, setAdmin] = useState(null);
   const [justLoggedIn, setJustLoggedIn] = useState(false);
-  const [loading, setLoading] = useState(() => initialPath.startsWith('/admin') || initialPath === '/portal');
+  const [enteredViaSecretLink, setEnteredViaSecretLink] = useState(false);
+  const [loading, setLoading] = useState(() => initialPath.startsWith('/admin') || initialPath === '/portal' || initialPath === SECRET_ENTRY_PATH);
   const [portalUnlocked, setPortalUnlocked] = useState(false);
   const [portalChecking, setPortalChecking] = useState(() => initialPath === '/portal' || initialPath === SECRET_ENTRY_PATH);
   const sessionCheckedRef = useRef(false);
@@ -46,6 +47,13 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     clearLegacyStoredTokens();
   }, []);
+
+  // Clear the secret-entry flag once the user navigates away from the secret link / portal page
+  useEffect(() => {
+    if (!isPortalPage && !isSecretEntry && enteredViaSecretLink) {
+      setEnteredViaSecretLink(false);
+    }
+  }, [isPortalPage, isSecretEntry, enteredViaSecretLink]);
 
   // Only check auth/portal endpoints when visiting portal or admin routes —
   // keeps public storefront loads free of extra round trips and 401 console errors.
@@ -125,8 +133,20 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const markJustLoggedIn = useCallback(() => {
+    setJustLoggedIn(true);
+  }, []);
+
   const clearJustLoggedIn = useCallback(() => {
     setJustLoggedIn(false);
+  }, []);
+
+  const markSecretEntry = useCallback(() => {
+    setEnteredViaSecretLink(true);
+  }, []);
+
+  const clearSecretEntry = useCallback(() => {
+    setEnteredViaSecretLink(false);
   }, []);
 
   const login = async (email, password, turnstileToken = '') => {
@@ -146,6 +166,7 @@ export function AuthProvider({ children }) {
     sessionCheckedRef.current = true;
     portalCheckedRef.current = false;
     setJustLoggedIn(false);
+    setEnteredViaSecretLink(false);
     setAdmin(null);
     setPortalUnlocked(false);
   };
@@ -157,7 +178,11 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated: !!admin,
         justLoggedIn,
+        markJustLoggedIn,
         clearJustLoggedIn,
+        enteredViaSecretLink,
+        markSecretEntry,
+        clearSecretEntry,
         portalUnlocked,
         portalChecking,
         unlockPortal,
