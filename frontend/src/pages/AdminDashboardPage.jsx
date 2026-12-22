@@ -45,8 +45,8 @@ const DEFAULT_ABOUT_FORM = {
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { logout, justLoggedIn, clearJustLoggedIn } = useAuth();
-  const [enteringAfterLogin, setEnteringAfterLogin] = useState(justLoggedIn);
+  const { logout, clearJustLoggedIn } = useAuth();
+  const [enteringDashboard, setEnteringDashboard] = useState(true);
   const initialCacheRef = useRef(null);
   if (initialCacheRef.current === null) {
     initialCacheRef.current = getCachedDashboardData();
@@ -54,13 +54,13 @@ export default function AdminDashboardPage() {
   const initialCache = initialCacheRef.current;
 
   useEffect(() => {
-    if (!enteringAfterLogin) return;
+    if (!enteringDashboard) return;
     const timer = setTimeout(() => {
-      setEnteringAfterLogin(false);
+      setEnteringDashboard(false);
       clearJustLoggedIn();
-    }, 760);
+    }, 800);
     return () => clearTimeout(timer);
-  }, [enteringAfterLogin, clearJustLoggedIn]);
+  }, [enteringDashboard, clearJustLoggedIn]);
 
   const [watches, setWatches] = useState(() => initialCache.watches || []);
   const [transactions, setTransactions] = useState(() =>
@@ -1053,7 +1053,7 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className={`admin-shell ${enteringAfterLogin ? 'is-entering' : ''}`}>
+    <div className={`admin-shell ${enteringDashboard ? 'is-entering' : ''}`}>
       {/* Left Sidebar (collapses into top bar on mobile) */}
       <aside className="admin-sidebar" aria-label="Admin navigation">
         <div className="admin-sidebar-header">
