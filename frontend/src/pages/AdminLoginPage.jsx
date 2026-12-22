@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
 import { Lock, Mail, AlertCircle, ArrowLeft, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { prefetchDashboardData } from '../utils/api';
 import WatchLabLogo from '../components/WatchLabLogo';
 
 const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim();
@@ -24,17 +25,16 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loginPhase, setLoginPhase] = useState('idle'); // 'idle' | 'success' | 'morph'
+  const [loginPhase, setLoginPhase] = useState('idle'); // 'idle' | 'success'
   const [error, setError] = useState(null);
 
   const loginSuccess = loginPhase !== 'idle';
   const displaySuccess = loginSuccess || (isAuthenticated && enteredViaSecretLink);
-  const isMorphing = loginPhase === 'morph';
 
   const turnstileContainerRef = useRef(null);
   const turnstileWidgetIdRef = useRef(null);
 
-  // Trigger the same two-stage transition when an already-logged-in admin opens the secret link
+  // Trigger the success window + dashboard handoff when an already-logged-in admin opens the secret link
   useEffect(() => {
     if (!authLoading && isAuthenticated && enteredViaSecretLink && loginPhase === 'idle') {
       markJustLoggedIn();
@@ -43,31 +43,21 @@ export default function AdminLoginPage() {
     }
   }, [authLoading, isAuthenticated, enteredViaSecretLink, loginPhase, markJustLoggedIn, clearSecretEntry]);
 
-  // Drive Stage 1 (success message window) -> Stage 2 (left-to-right sidebar morph) -> /admin/dashboard
+  // Prefetch dashboard data while the "Login successful" window plays, then open /admin/dashboard directly
+  // so real dashboard details appear immediately alongside the single left-to-right sidebar slide.
   useEffect(() => {
-    if (loginPhase === 'idle') return;
+    if (loginPhase !== 'success') return;
+
+    prefetchDashboardData();
 
     const prefersReduced = typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (loginPhase === 'success') {
-      const timer = setTimeout(() => {
-        if (prefersReduced) {
-          navigate('/admin/dashboard', { replace: true });
-        } else {
-          setLoginPhase('morph');
-        }
-      }, prefersReduced ? 180 : 950);
-      return () => clearTimeout(timer);
-    }
-
-    if (loginPhase === 'morph') {
-      const timer = setTimeout(() => {
-        navigate('/admin/dashboard', { replace: true });
-      }, 730);
-      return () => clearTimeout(timer);
-    }
+    const timer = setTimeout(() => {
+      navigate('/admin/dashboard', { replace: true });
+    }, prefersReduced ? 180 : 950);
+    return () => clearTimeout(timer);
   }, [loginPhase, navigate]);
 
   // Prevent search engines from indexing the portal page
@@ -184,27 +174,9 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className={`portal-login-screen ${isMorphing ? 'is-morphing' : displaySuccess ? 'is-success' : ''}`}>
-      {/* Morphing Navigation Bar (only starts sliding in from left AFTER the success message window finishes) */}
-      <div className={`portal-morph-nav ${isMorphing ? 'is-active' : ''}`} aria-hidden="true">
-        <div className="portal-morph-brand">
-          <div className="portal-morph-logo">
-            <WatchLabLogo size={42} />
-          </div>
-          <div className="portal-morph-title">
-            <span>Watch Lab</span>{' '}<span>Cebu</span>
-          </div>
-        </div>
-        <div className="portal-morph-links">
-          <span className="portal-morph-pill is-active">Inventory</span>
-          <span className="portal-morph-pill">Watch brands</span>
-          <span className="portal-morph-pill">Featured transactions</span>
-          <span className="portal-morph-pill">About page</span>
-        </div>
-      </div>
-
+    <div className={`portal-login-screen ${displaySuccess ? 'is-success' : ''}`}>
       {/* Centered Card / Success Window */}
-      <div className={`portal-login-card ${isMorphing ? 'is-morphing' : displaySuccess ? 'is-success' : ''}`}>
+      <div className={`portal-login-card ${displaySuccess ? 'is-success' : ''}`}>
         {displaySuccess ? (
           <div className="portal-success-content" role="status" aria-live="polite">
             <div className="portal-success-ring">

@@ -1818,23 +1818,6 @@ img, .protected-image {
   box-shadow: 0 28px 60px -16px rgba(127, 29, 29, 0.22);
 }
 
-.portal-login-card.is-morphing {
-  border-color: rgba(127, 29, 29, 0.22);
-  will-change: transform, opacity;
-  animation: portalCardExitForMorph 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes portalCardExitForMorph {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(44px, -10px, 0) scale(0.95);
-    opacity: 0;
-  }
-}
-
 .portal-success-content {
   display: flex;
   flex-direction: column;
@@ -1925,232 +1908,52 @@ img, .protected-image {
   }
 }
 
-/* Morphing Navigation Bar: slides cleanly in from outside left to right (pure GPU transform, zero reflow) */
-.portal-morph-nav {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 220px;
-  height: 100vh;
-  background: var(--maroon-gradient);
-  color: #FFFFFF;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  padding: 28px 16px 24px;
-  gap: 26px;
-  z-index: 15;
-  opacity: 0;
-  transform: translate3d(-105%, 0, 0);
-  will-change: transform, opacity;
-  pointer-events: none;
-  box-shadow: 8px 0 32px rgba(69, 10, 10, 0.24);
-  border-radius: 0 28px 28px 0;
+/* Single smooth sidebar slide-in after the "Login successful" window;
+   main dashboard details stay mounted and immediately visible on frame 1. */
+.admin-shell.is-entering {
+  overflow-x: clip;
 }
 
-.portal-morph-nav.is-active {
-  animation: navSlideInFromLeft 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.admin-shell.is-entering .admin-sidebar {
+  will-change: transform;
+  animation: adminSidebarSlideIn 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes navSlideInFromLeft {
+@keyframes adminSidebarSlideIn {
   0% {
-    opacity: 0.85;
     transform: translate3d(-105%, 0, 0);
     border-radius: 0 28px 28px 0;
   }
   70% {
-    opacity: 1;
     border-radius: 0 10px 10px 0;
   }
   100% {
-    opacity: 1;
     transform: translate3d(0, 0, 0);
     border-radius: 0;
-  }
-}
-
-.portal-morph-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 4px;
-  flex-shrink: 0;
-}
-
-.portal-morph-logo {
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.28);
-  display: flex;
-  background: #FFFFFF;
-  flex-shrink: 0;
-}
-
-.portal-morph-title {
-  font-size: 1.2rem;
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-  display: flex;
-  flex-direction: column;
-  white-space: nowrap;
-}
-
-.portal-morph-links {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.portal-morph-pill {
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: 0.94rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.88);
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate3d(-16px, 0, 0);
-  will-change: transform, opacity;
-}
-
-.portal-morph-nav.is-active .portal-morph-pill {
-  animation: portalLinksReveal 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.portal-morph-nav.is-active .portal-morph-pill:nth-child(1) { animation-delay: 0.16s; }
-.portal-morph-nav.is-active .portal-morph-pill:nth-child(2) { animation-delay: 0.22s; }
-.portal-morph-nav.is-active .portal-morph-pill:nth-child(3) { animation-delay: 0.28s; }
-.portal-morph-nav.is-active .portal-morph-pill:nth-child(4) { animation-delay: 0.34s; }
-
-@keyframes portalLinksReveal {
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.portal-morph-pill.is-active {
-  background: #FFFFFF;
-  color: var(--maroon-primary);
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(69, 10, 10, 0.25);
-}
-
-/* Dashboard Enter Choreography (plays once right after login success) */
-.admin-shell.is-entering .admin-nav-item {
-  opacity: 0;
-  animation: adminNavItemIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.admin-shell.is-entering .admin-nav-item:nth-child(1) { animation-delay: 0.04s; }
-.admin-shell.is-entering .admin-nav-item:nth-child(2) { animation-delay: 0.09s; }
-.admin-shell.is-entering .admin-nav-item:nth-child(3) { animation-delay: 0.14s; }
-.admin-shell.is-entering .admin-nav-item:nth-child(4) { animation-delay: 0.19s; }
-.admin-shell.is-entering .admin-nav-item:nth-child(5) { animation-delay: 0.24s; }
-.admin-shell.is-entering .admin-nav-item:nth-child(6) { animation-delay: 0.29s; }
-
-@keyframes adminNavItemIn {
-  from {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.admin-shell.is-entering .admin-main > * {
-  opacity: 0;
-  animation: adminSectionReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.admin-shell.is-entering .admin-main > *:nth-child(1) { animation-delay: 0.05s; }
-.admin-shell.is-entering .admin-main > *:nth-child(2) { animation-delay: 0.13s; }
-.admin-shell.is-entering .admin-main > *:nth-child(3) { animation-delay: 0.21s; }
-.admin-shell.is-entering .admin-main > *:nth-child(4) { animation-delay: 0.29s; }
-.admin-shell.is-entering .admin-main > *:nth-child(5) { animation-delay: 0.36s; }
-
-@keyframes adminSectionReveal {
-  from {
-    opacity: 0;
-    transform: translateY(18px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 @media (max-width: 900px) {
-  .portal-login-card.is-morphing {
-    animation: portalCardExitMobile 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  .admin-shell.is-entering .admin-sidebar {
+    animation: adminSidebarSlideInMobile 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
-  @keyframes portalCardExitMobile {
-    0% {
-      transform: translate3d(0, 0, 0) scale(1);
-      opacity: 1;
-    }
-    100% {
-      transform: translate3d(0, 12px, 0) scale(0.96);
-      opacity: 0;
-    }
-  }
-
-  .portal-morph-nav {
-    width: 100vw;
-    height: 64px;
-    flex-direction: row;
-    align-items: center;
-    padding: 0 16px;
-    border-radius: 0;
-  }
-
-  .portal-morph-nav.is-active {
-    animation: navMorphMobile 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  @keyframes navMorphMobile {
+  @keyframes adminSidebarSlideInMobile {
     from {
-      opacity: 0.85;
       transform: translate3d(-105%, 0, 0);
     }
     to {
-      opacity: 1;
       transform: translate3d(0, 0, 0);
     }
-  }
-
-  .portal-morph-title {
-    flex-direction: row;
-    gap: 5px;
-    font-size: 1.15rem;
-  }
-
-  .portal-morph-logo img {
-    width: 34px !important;
-    height: 34px !important;
-  }
-
-  .portal-morph-links {
-    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .portal-login-card.is-success,
-  .portal-login-card.is-morphing,
   .portal-success-content,
   .portal-success-ring,
   .portal-success-progress span,
-  .portal-morph-nav.is-active,
-  .portal-morph-nav.is-active .portal-morph-pill,
-  .admin-shell.is-entering .admin-nav-item,
-  .admin-shell.is-entering .admin-main > * {
+  .admin-shell.is-entering .admin-sidebar {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;

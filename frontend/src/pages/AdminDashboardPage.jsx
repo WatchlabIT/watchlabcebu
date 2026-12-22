@@ -11,7 +11,8 @@ import {
   fetchWatches, fetchAdminStats, deleteWatch as apiDeleteWatch,
   createWatch, updateWatch, batchImportWatches, fetchTransactions,
   createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction,
-  fetchManagedBrands, updateManagedBrands, fetchAboutSettings, updateAboutSettings
+  fetchManagedBrands, updateManagedBrands, fetchAboutSettings, updateAboutSettings,
+  getCachedDashboardData
 } from '../utils/api';
 import { formatPrice, getImageUrl, getSaleInfo } from '../utils/format';
 import { compressImageFile } from '../utils/imageCompressor';
@@ -20,23 +21,52 @@ import ProtectedImage from '../components/ProtectedImage';
 import WatchLabLogo from '../components/WatchLabLogo';
 import { useAuth } from '../context/AuthContext';
 
+const DEFAULT_MANAGED_BRANDS = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
+const DEFAULT_ABOUT_FORM = {
+  title: 'About Watch Lab Cebu',
+  highlights: [
+    'Cebu’s Trusted Watch Dealer',
+    'DTI Registered',
+    '300 + Watches Sold',
+    'Guaranteed 100% Authentic',
+    'Warranty Included'
+  ],
+  location_title: 'We are located at Gorordo Avenue, Cebu City.',
+  delivery_options: [
+    'Meetups available within Cebu City',
+    'Delivery via Maxim / Angkas',
+    'Worldwide Shipping via LBC and DHL Express'
+  ],
+  schedule_note: 'Send us a message in advance to schedule a meetup.',
+  owner_badge: 'MEET THE OWNER',
+  owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
+  owner_image_url: '/owner-bea.jpg'
+};
+
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
   const { logout, justLoggedIn, clearJustLoggedIn } = useAuth();
   const [enteringAfterLogin, setEnteringAfterLogin] = useState(justLoggedIn);
+  const initialCacheRef = useRef(null);
+  if (initialCacheRef.current === null) {
+    initialCacheRef.current = getCachedDashboardData();
+  }
+  const initialCache = initialCacheRef.current;
 
   useEffect(() => {
     if (!enteringAfterLogin) return;
     const timer = setTimeout(() => {
       setEnteringAfterLogin(false);
       clearJustLoggedIn();
-    }, 950);
+    }, 760);
     return () => clearTimeout(timer);
   }, [enteringAfterLogin, clearJustLoggedIn]);
 
-  const [watches, setWatches] = useState([]);
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [watches, setWatches] = useState(() => initialCache.watches || []);
+  const [transactions, setTransactions] = useState(() =>
+    (initialCache.transactions || []).filter((t) => t && (t.title || t.image_url || t.image))
+  );
+  const [loading, setLoading] = useState(() => initialCache.watches === null);
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -111,8 +141,9 @@ export default function AdminDashboardPage() {
   const [deletingTx, setDeletingTx] = useState(false);
 
   // Managed Watch Brands State
-  const DEFAULT_MANAGED_BRANDS = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
-  const [managedBrands, setManagedBrands] = useState(DEFAULT_MANAGED_BRANDS);
+  const [managedBrands, setManagedBrands] = useState(() =>
+    initialCache.brands && initialCache.brands.length > 0 ? initialCache.brands : DEFAULT_MANAGED_BRANDS
+  );
   const [newBrandName, setNewBrandName] = useState('');
   const [editingBrandIndex, setEditingBrandIndex] = useState(null);
   const [editingBrandName, setEditingBrandName] = useState('');
@@ -123,29 +154,20 @@ export default function AdminDashboardPage() {
   const [brandToDelete, setBrandToDelete] = useState(null);
 
   // Editable About Page State
-  const DEFAULT_ABOUT_FORM = {
-    title: 'About Watch Lab Cebu',
-    highlights: [
-      'Cebu’s Trusted Watch Dealer',
-      'DTI Registered',
-      '300 + Watches Sold',
-      'Guaranteed 100% Authentic',
-      'Warranty Included'
-    ],
-    location_title: 'We are located at Gorordo Avenue, Cebu City.',
-    delivery_options: [
-      'Meetups available within Cebu City',
-      'Delivery via Maxim / Angkas',
-      'Worldwide Shipping via LBC and DHL Express'
-    ],
-    schedule_note: 'Send us a message in advance to schedule a meetup.',
-    owner_badge: 'MEET THE OWNER',
-    owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
-    owner_image_url: '/owner-bea.jpg'
-  };
-  const [aboutForm, setAboutForm] = useState(DEFAULT_ABOUT_FORM);
+  const [aboutForm, setAboutForm] = useState(() =>
+    initialCache.about
+      ? {
+          ...DEFAULT_ABOUT_FORM,
+          ...initialCache.about,
+          highlights: Array.isArray(initialCache.about.highlights) ? initialCache.about.highlights : DEFAULT_ABOUT_FORM.highlights,
+          delivery_options: Array.isArray(initialCache.about.delivery_options) ? initialCache.about.delivery_options : DEFAULT_ABOUT_FORM.delivery_options
+        }
+      : DEFAULT_ABOUT_FORM
+  );
   const [aboutImageFile, setAboutImageFile] = useState(null);
-  const [aboutImagePreview, setAboutImagePreview] = useState('/owner-bea.jpg');
+  const [aboutImagePreview, setAboutImagePreview] = useState(() =>
+    initialCache.about?.owner_image_url ? getImageUrl(initialCache.about.owner_image_url) : '/owner-bea.jpg'
+  );
   const [savingAbout, setSavingAbout] = useState(false);
   const [aboutError, setAboutError] = useState(null);
   const [aboutSuccess, setAboutSuccess] = useState(null);
@@ -187,8 +209,8 @@ export default function AdminDashboardPage() {
     };
   }, [openMenuWatch]);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setLoadError(null);
     try {
       const [, watchesRes, txRes, brandsRes, aboutRes] = await Promise.all([
@@ -226,7 +248,7 @@ export default function AdminDashboardPage() {
       console.error('Error loading dashboard data:', err);
       setLoadError(err.message || 'Unable to load inventory data. Please try again.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -238,7 +260,14 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    loadData();
+    const hasFullCache =
+      initialCache.watches !== null &&
+      initialCache.transactions !== null &&
+      initialCache.brands !== null &&
+      initialCache.about !== null;
+    if (!hasFullCache) {
+      loadData({ silent: initialCache.watches !== null });
+    }
   }, []);
 
   const handleLogout = async () => {

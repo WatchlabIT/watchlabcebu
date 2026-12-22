@@ -34,6 +34,33 @@ export function clearApiCache() {
   apiCache.transactionsTime = 0;
 }
 
+export function getCachedDashboardData() {
+  const now = Date.now();
+  return {
+    watches: (apiCache.watches && now - apiCache.watchesTime < CACHE_TTL && Array.isArray(apiCache.watches.watches))
+      ? apiCache.watches.watches
+      : null,
+    transactions: (apiCache.transactions && now - apiCache.transactionsTime < CACHE_TTL && Array.isArray(apiCache.transactions.transactions))
+      ? apiCache.transactions.transactions
+      : null,
+    brands: (apiCache.managedBrands && now - apiCache.managedBrandsTime < CACHE_TTL && Array.isArray(apiCache.managedBrands.brands))
+      ? apiCache.managedBrands.brands
+      : null,
+    about: (apiCache.about && now - apiCache.aboutTime < CACHE_TTL && apiCache.about.about)
+      ? apiCache.about.about
+      : null
+  };
+}
+
+export function prefetchDashboardData() {
+  Promise.all([
+    fetchWatches().catch(() => null),
+    fetchTransactions().catch(() => null),
+    fetchManagedBrands().catch(() => null),
+    fetchAboutSettings().catch(() => null)
+  ]);
+}
+
 function getBaseHeaders(extra = {}) {
   return {
     'X-Requested-With': 'WatchLab',
