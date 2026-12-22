@@ -4,7 +4,8 @@ const crypto = require('crypto');
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const ALLOWED_IMAGE_EXT_RE = /^\.(jpe?g|png|webp)$/i;
 const SAFE_UPLOAD_PATH_RE = /^\/uploads\/[A-Za-z0-9._-]+$/;
-const SAFE_MEDIA_PATH_RE = /^\/api\/media\/(watch\/[A-Za-z0-9_-]+\/\d+|transaction\/[A-Za-z0-9_-]+)(\?v=[0-9]+)?$/;
+const SAFE_MEDIA_PATH_RE = /^\/api\/media\/(watch\/[A-Za-z0-9_-]+\/\d+|transaction\/[A-Za-z0-9_-]+|about)(\?v=[0-9]+)?$/;
+const SAFE_STATIC_ASSETS = new Set(['/owner-bea.jpg']);
 const DATA_IMAGE_PREFIX_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
 const INVALID_BASE64_CHAR_RE = /[^A-Za-z0-9+/=]/;
 
@@ -15,6 +16,10 @@ function isSafeImageUrl(raw) {
   if (typeof raw !== 'string') return false;
   const val = raw.trim();
   if (!val) return false;
+
+  if (SAFE_STATIC_ASSETS.has(val)) {
+    return true;
+  }
 
   if (val.startsWith('/api/media/')) {
     return val.length <= 255 && !val.includes('..') && SAFE_MEDIA_PATH_RE.test(val);

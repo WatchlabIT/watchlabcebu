@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { MessageSquare, Eye } from 'lucide-react';
-import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl } from '../utils/format';
+import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from './ProtectedImage';
 
 export default function WatchCard({ watch, viewMode }) {
   const isAvailable = watch.stock > 0;
   const isList = viewMode === 'list';
+  const sale = getSaleInfo(watch);
 
   return (
     <div className={`glass-card watch-card ${isList ? 'watch-card-list' : ''}`} style={{
@@ -102,13 +103,21 @@ export default function WatchCard({ watch, viewMode }) {
           </h3>
 
           {/* Price */}
-          <div className="watch-card-price" style={{
+          <div className="watch-card-price sale-price-wrap" style={{
             fontSize: isList ? '1.2rem' : '1.35rem',
-            fontWeight: 800,
-            color: 'var(--maroon-primary)',
             marginBottom: isList ? '6px' : '10px'
           }}>
-            {formatPrice(watch.price)}
+            {sale.isOnSale ? (
+              <>
+                <span className="price-original" style={{ fontSize: isList ? '0.88rem' : '0.96rem' }}>
+                  {formatPrice(sale.originalPrice)}
+                </span>
+                <span className="price-sale">{formatPrice(sale.salePrice)}</span>
+                <span className="badge-sale">-{sale.discountPercent}%</span>
+              </>
+            ) : (
+              <span className="price-sale">{formatPrice(watch.price)}</span>
+            )}
           </div>
 
           {/* Creative Badges Container inside Card Body */}

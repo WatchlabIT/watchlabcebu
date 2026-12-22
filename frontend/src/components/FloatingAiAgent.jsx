@@ -4,8 +4,8 @@ import {
   MessageSquare, X, Bot, Sparkles, Send, Trash2,
   ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2, MessageCircle
 } from 'lucide-react';
-import { fetchWatches } from '../utils/api';
-import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl } from '../utils/format';
+import { fetchWatches, fetchManagedBrands } from '../utils/api';
+import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo } from '../utils/format';
 import {
   sendAiAgentMessage,
   extractWatchCardsFromText
@@ -18,6 +18,7 @@ export default function FloatingAiAgent() {
   const [isTooltipClosing, setIsTooltipClosing] = useState(false);
 
   const [watches, setWatches] = useState([]);
+  const [managedBrands, setManagedBrands] = useState(['Seiko', 'Tissot', 'Omega', 'Tag Heuer']);
   const [loadingWatches, setLoadingWatches] = useState(false);
 
   const [messages, setMessages] = useState([]);
@@ -33,9 +34,15 @@ export default function FloatingAiAgent() {
     async function loadCatalog() {
       setLoadingWatches(true);
       try {
-        const res = await fetchWatches();
+        const [res, brandsRes] = await Promise.all([
+          fetchWatches(),
+          fetchManagedBrands().catch(() => null)
+        ]);
         if (isMounted && res && Array.isArray(res.watches)) {
           setWatches(res.watches);
+        }
+        if (isMounted && brandsRes && Array.isArray(brandsRes.brands) && brandsRes.brands.length > 0) {
+          setManagedBrands(brandsRes.brands);
         }
       } catch (err) {
         console.warn('Failed to load watches for AI Agent context:', err);
@@ -69,16 +76,19 @@ export default function FloatingAiAgent() {
   useEffect(() => {
     if (messages.length === 0) {
       const watchCountText = watches.length > 0 ? `all ${watches.length}` : 'all active';
+      const brandLabel = managedBrands.length > 1
+        ? `${managedBrands.slice(0, -1).join(', ')}, or ${managedBrands[managedBrands.length - 1]}`
+        : (managedBrands[0] || 'luxury');
       setMessages([
         {
           id: 'welcome-1',
           role: 'assistant',
-          content: `Hello! 👋 Welcome to WatchLab Cebu.\n\nI am your **AI Watch Specialist**. I have real-time access to **${watchCountText} watches** in our system database.\n\nAsk me anything about our Seiko, Tissot, Omega, or Tag Heuer timepieces — pricing, stock, or conditions!`,
+          content: `Hello! 👋 Welcome to WatchLab Cebu.\n\nI am your **AI Watch Specialist**. I have real-time access to **${watchCountText} watches** in our system database.\n\nAsk me anything about our ${brandLabel} timepieces — pricing, stock, or conditions!`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
     }
-  }, [watches]);
+  }, [watches, managedBrands]);
 
   // Scroll to bottom of chat
   const scrollToBottom = () => {
@@ -179,12 +189,10 @@ export default function FloatingAiAgent() {
     }
   };
 
-  const suggestionChips = [
-    { label: '⌚ Seiko Watches', query: 'Show all Seiko watches in stock' },
-    { label: '🕐 Tissot Models', query: 'Show all Tissot watches available' },
-    { label: '🔵 Omega Collection', query: 'What Omega watches do you have?' },
-    { label: '🏷️ Tag Heuer', query: 'Show me Tag Heuer watches in stock' }
-  ];
+  const suggestionChips = managedBrands.slice(0, 5).map((brand) => ({
+    label: `⌚ ${brand}`,
+    query: `Show all ${brand} watches in stock`
+  }));
 
   // Render text content formatted with bold syntax, headings, clean bullets, and safe table sanitization
   const renderFormattedText = (text) => {
@@ -641,9 +649,20 @@ export default function FloatingAiAgent() {
                             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {w.name}
                             </div>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--maroon-primary)' }}>
-                              {formatPrice(w.price)}
-                            </div>
+                            {(() => {
+                              const cardSale = getSaleInfo(w);
+                              return (
+                                <div className="sale-price-wrap" style={{ fontSize: '0.82rem', gap: '5px' }}>
+                                  {cardSale.isOnSale && (
+                                    <span className="price-original" style={{ fontSize: '0.72rem' }}>
+                                      {formatPrice(cardSale.originalPrice)}
+                                    </span>
+                                  )}
+                                  <span className="price-sale">{formatPrice(w.price)}</span>
+                                  {cardSale.isOnSale && <span className="badge-sale" style={{ fontSize: '0.58rem', padding: '1px 5px' }}>SALE</span>}
+                                </div>
+                              );
+                            })()}
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                             <button

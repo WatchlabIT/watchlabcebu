@@ -4,15 +4,16 @@ import {
   Plus, Minus, Edit, Trash2, Package, CheckCircle2, Search, ExternalLink,
   RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
   Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon,
-  DollarSign, ShoppingBag
+  DollarSign, ShoppingBag, ArrowUp, ArrowDown, Tag
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
   fetchWatches, fetchAdminStats, deleteWatch as apiDeleteWatch,
   createWatch, updateWatch, batchImportWatches, fetchTransactions,
-  createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction
+  createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction,
+  fetchManagedBrands, updateManagedBrands, fetchAboutSettings, updateAboutSettings
 } from '../utils/api';
-import { formatPrice, getImageUrl } from '../utils/format';
+import { formatPrice, getImageUrl, getSaleInfo } from '../utils/format';
 import { compressImageFile } from '../utils/imageCompressor';
 import ConfirmModal from '../components/ConfirmModal';
 import ProtectedImage from '../components/ProtectedImage';
@@ -57,6 +58,9 @@ export default function AdminDashboardPage() {
   const [watchCustomBrand, setWatchCustomBrand] = useState('');
   const [watchGender, setWatchGender] = useState('Unisex');
   const [watchPrice, setWatchPrice] = useState('');
+  const [watchInitialPrice, setWatchInitialPrice] = useState(null);
+  const [watchIsOnSale, setWatchIsOnSale] = useState(false);
+  const [watchOriginalPrice, setWatchOriginalPrice] = useState('');
   const [watchStock, setWatchStock] = useState('1');
   const [watchCondition, setWatchCondition] = useState('Brand New');
   const [watchDescription, setWatchDescription] = useState('');
@@ -96,7 +100,47 @@ export default function AdminDashboardPage() {
   const [deleteTxTitle, setDeleteTxTitle] = useState('');
   const [deletingTx, setDeletingTx] = useState(false);
 
-  const brandOptions = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer', 'Other'];
+  // Managed Watch Brands State
+  const DEFAULT_MANAGED_BRANDS = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
+  const [managedBrands, setManagedBrands] = useState(DEFAULT_MANAGED_BRANDS);
+  const [newBrandName, setNewBrandName] = useState('');
+  const [editingBrandIndex, setEditingBrandIndex] = useState(null);
+  const [editingBrandName, setEditingBrandName] = useState('');
+  const [renameExistingWatches, setRenameExistingWatches] = useState(true);
+  const [savingBrands, setSavingBrands] = useState(false);
+  const [brandsError, setBrandsError] = useState(null);
+  const [brandsSuccess, setBrandsSuccess] = useState(null);
+  const [brandToDelete, setBrandToDelete] = useState(null);
+
+  // Editable About Page State
+  const DEFAULT_ABOUT_FORM = {
+    title: 'About Watch Lab Cebu',
+    highlights: [
+      'Cebu’s Trusted Watch Dealer',
+      'DTI Registered',
+      '300 + Watches Sold',
+      'Guaranteed 100% Authentic',
+      'Warranty Included'
+    ],
+    location_title: 'We are located at Gorordo Avenue, Cebu City.',
+    delivery_options: [
+      'Meetups available within Cebu City',
+      'Delivery via Maxim / Angkas',
+      'Worldwide Shipping via LBC and DHL Express'
+    ],
+    schedule_note: 'Send us a message in advance to schedule a meetup.',
+    owner_badge: 'MEET THE OWNER',
+    owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
+    owner_image_url: '/owner-bea.jpg'
+  };
+  const [aboutForm, setAboutForm] = useState(DEFAULT_ABOUT_FORM);
+  const [aboutImageFile, setAboutImageFile] = useState(null);
+  const [aboutImagePreview, setAboutImagePreview] = useState('/owner-bea.jpg');
+  const [savingAbout, setSavingAbout] = useState(false);
+  const [aboutError, setAboutError] = useState(null);
+  const [aboutSuccess, setAboutSuccess] = useState(null);
+
+  const brandOptions = useMemo(() => [...managedBrands, 'Other'], [managedBrands]);
 
   // Close menus on outside click, Escape key, or scroll/resize
   useEffect(() => {
@@ -137,10 +181,12 @@ export default function AdminDashboardPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [, watchesRes, txRes] = await Promise.all([
+      const [, watchesRes, txRes, brandsRes, aboutRes] = await Promise.all([
         fetchAdminStats().catch(() => null),
         fetchWatches(),
-        fetchTransactions()
+        fetchTransactions(),
+        fetchManagedBrands().catch(() => null),
+        fetchAboutSettings().catch(() => null)
       ]);
       if (watchesRes && Array.isArray(watchesRes.watches)) {
         setWatches(watchesRes.watches);
@@ -151,6 +197,20 @@ export default function AdminDashboardPage() {
         setTransactions(txRes.transactions.filter((t) => t && (t.title || t.image_url || t.image)));
       } else {
         setTransactions([]);
+      }
+      if (brandsRes && Array.isArray(brandsRes.brands) && brandsRes.brands.length > 0) {
+        setManagedBrands(brandsRes.brands);
+      }
+      if (aboutRes && aboutRes.about) {
+        const mergedAbout = {
+          ...DEFAULT_ABOUT_FORM,
+          ...aboutRes.about,
+          highlights: Array.isArray(aboutRes.about.highlights) ? aboutRes.about.highlights : DEFAULT_ABOUT_FORM.highlights,
+          delivery_options: Array.isArray(aboutRes.about.delivery_options) ? aboutRes.about.delivery_options : DEFAULT_ABOUT_FORM.delivery_options
+        };
+        setAboutForm(mergedAbout);
+        setAboutImagePreview(getImageUrl(mergedAbout.owner_image_url));
+        setAboutImageFile(null);
       }
     } catch (err) {
       console.error('Error loading dashboard data:', err);
@@ -277,6 +337,8 @@ export default function AdminDashboardPage() {
       'Name': sanitizeSpreadsheetCell(w.name || ''),
       'Brand': sanitizeSpreadsheetCell(w.brand || ''),
       'Price (PHP)': Number(w.price || 0),
+      'On Sale': getSaleInfo(w).isOnSale ? 'Yes' : 'No',
+      'Original Price (PHP)': getSaleInfo(w).isOnSale ? Number(w.original_price) : '',
       'Stock': Number(w.stock || 0),
       'Condition': sanitizeSpreadsheetCell(w.condition || 'Brand New'),
       'Gender': sanitizeSpreadsheetCell(w.gender || 'Unisex'),
@@ -501,10 +563,13 @@ export default function AdminDashboardPage() {
   const handleOpenAddWatch = () => {
     setEditingWatch(null);
     setWatchName('');
-    setWatchBrand('Seiko');
+    setWatchBrand(managedBrands[0] || 'Other');
     setWatchCustomBrand('');
     setWatchGender('Unisex');
     setWatchPrice('');
+    setWatchInitialPrice(null);
+    setWatchIsOnSale(false);
+    setWatchOriginalPrice('');
     setWatchStock('1');
     setWatchCondition('Brand New');
     setWatchDescription('');
@@ -528,6 +593,9 @@ export default function AdminDashboardPage() {
     }
     setWatchGender(watch.gender || 'Unisex');
     setWatchPrice(watch.price !== undefined ? watch.price.toString() : '');
+    setWatchInitialPrice(Number(watch.price || 0));
+    setWatchIsOnSale(Boolean(watch.is_on_sale && Number(watch.original_price) > Number(watch.price)));
+    setWatchOriginalPrice(watch.original_price ? String(watch.original_price) : '');
     setWatchStock(watch.stock !== undefined ? watch.stock.toString() : '1');
     setWatchCondition(watch.condition || 'Brand New');
     setWatchDescription(watch.description || '');
@@ -593,12 +661,20 @@ export default function AdminDashboardPage() {
       return;
     }
 
+    if (watchIsOnSale && (!watchOriginalPrice || Number(watchOriginalPrice) <= Number(watchPrice))) {
+      setWatchError('Original price must be higher than the sale price when marked On Sale.');
+      setSavingWatch(false);
+      return;
+    }
+
     try {
       const formData = new FormData();
       formData.append('name', watchName);
       formData.append('brand', finalBrand);
       formData.append('gender', watchGender);
       formData.append('price', watchPrice);
+      formData.append('is_on_sale', String(watchIsOnSale));
+      formData.append('original_price', watchIsOnSale ? String(watchOriginalPrice) : '');
       formData.append('stock', String(Math.max(0, Number(watchStock || 0))));
       formData.append('condition', watchCondition);
       formData.append('description', watchDescription);
@@ -744,6 +820,193 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // Managed Brands Handlers
+  const countWatchesForBrand = (brandName) => {
+    const target = String(brandName || '').trim().toLowerCase();
+    return watches.filter((w) => w && String(w.brand || '').trim().toLowerCase() === target).length;
+  };
+
+  const handleAddBrand = async (e) => {
+    e.preventDefault();
+    setBrandsError(null);
+    setBrandsSuccess(null);
+    const trimmed = newBrandName.trim();
+    if (!trimmed) return;
+    if (managedBrands.some((b) => b.toLowerCase() === trimmed.toLowerCase())) {
+      setBrandsError(`"${trimmed}" is already in your brand list.`);
+      return;
+    }
+    setSavingBrands(true);
+    try {
+      const res = await updateManagedBrands({ brands: [...managedBrands, trimmed] });
+      setManagedBrands(res.brands || [...managedBrands, trimmed]);
+      setNewBrandName('');
+      setBrandsSuccess(`Added "${trimmed}" to your watch brands.`);
+    } catch (err) {
+      setBrandsError(err.message || 'Failed to add brand.');
+    } finally {
+      setSavingBrands(false);
+    }
+  };
+
+  const handleMoveBrand = async (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= managedBrands.length) return;
+    setBrandsError(null);
+    setBrandsSuccess(null);
+    const next = [...managedBrands];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    const prev = managedBrands;
+    setManagedBrands(next);
+    setSavingBrands(true);
+    try {
+      const res = await updateManagedBrands({ brands: next });
+      setManagedBrands(res.brands || next);
+    } catch (err) {
+      setManagedBrands(prev);
+      setBrandsError(err.message || 'Failed to reorder brands.');
+    } finally {
+      setSavingBrands(false);
+    }
+  };
+
+  const handleStartRenameBrand = (index) => {
+    setEditingBrandIndex(index);
+    setEditingBrandName(managedBrands[index]);
+    setRenameExistingWatches(true);
+    setBrandsError(null);
+    setBrandsSuccess(null);
+  };
+
+  const handleSaveRenameBrand = async (index) => {
+    const oldName = managedBrands[index];
+    const newName = editingBrandName.trim();
+    if (!newName) {
+      setBrandsError('Brand name cannot be empty.');
+      return;
+    }
+    if (managedBrands.some((b, i) => i !== index && b.toLowerCase() === newName.toLowerCase())) {
+      setBrandsError(`"${newName}" already exists in your brand list.`);
+      return;
+    }
+    setSavingBrands(true);
+    setBrandsError(null);
+    setBrandsSuccess(null);
+    const next = managedBrands.map((b, i) => (i === index ? newName : b));
+    try {
+      const payload = renameExistingWatches && oldName.toLowerCase() !== newName.toLowerCase()
+        ? { brands: next, rename: { from: oldName, to: newName } }
+        : { brands: next };
+      const res = await updateManagedBrands(payload);
+      setManagedBrands(res.brands || next);
+      setEditingBrandIndex(null);
+      setEditingBrandName('');
+      if (renameExistingWatches && res.updatedWatchesCount > 0) {
+        await loadData();
+        setBrandsSuccess(`Renamed "${oldName}" to "${newName}" and updated ${res.updatedWatchesCount} watch(es).`);
+      } else {
+        setBrandsSuccess(`Renamed "${oldName}" to "${newName}".`);
+      }
+    } catch (err) {
+      setBrandsError(err.message || 'Failed to rename brand.');
+    } finally {
+      setSavingBrands(false);
+    }
+  };
+
+  const handleConfirmDeleteBrand = async () => {
+    if (!brandToDelete) return;
+    setBrandsError(null);
+    setBrandsSuccess(null);
+    if (managedBrands.length <= 1) {
+      setBrandsError('Please keep at least one watch brand.');
+      setBrandToDelete(null);
+      return;
+    }
+    const next = managedBrands.filter((b) => b !== brandToDelete);
+    setSavingBrands(true);
+    try {
+      const res = await updateManagedBrands({ brands: next });
+      setManagedBrands(res.brands || next);
+      setBrandsSuccess(`Removed "${brandToDelete}" from your storefront brand list.`);
+    } catch (err) {
+      setBrandsError(err.message || 'Failed to remove brand.');
+    } finally {
+      setSavingBrands(false);
+      setBrandToDelete(null);
+    }
+  };
+
+  // About Page Editor Handlers
+  const handleAboutListChange = (field, index, value) => {
+    setAboutForm((prev) => ({
+      ...prev,
+      [field]: prev[field].map((item, i) => (i === index ? value : item))
+    }));
+  };
+
+  const handleAddAboutListItem = (field) => {
+    setAboutForm((prev) => ({
+      ...prev,
+      [field]: [...prev[field], '']
+    }));
+  };
+
+  const handleRemoveAboutListItem = (field, index) => {
+    setAboutForm((prev) => ({
+      ...prev,
+      [field]: prev[field].filter((_, i) => i !== index)
+    }));
+  };
+
+  const handleSaveAbout = async (e) => {
+    e.preventDefault();
+    setSavingAbout(true);
+    setAboutError(null);
+    setAboutSuccess(null);
+
+    if (!aboutImageFile && aboutForm.owner_image_url && !isAllowedImageInput(aboutForm.owner_image_url)) {
+      setAboutError('Owner photo URL must start with https:// (or keep the default / existing uploaded photo).');
+      setSavingAbout(false);
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('title', aboutForm.title);
+      formData.append('location_title', aboutForm.location_title);
+      formData.append('schedule_note', aboutForm.schedule_note);
+      formData.append('owner_badge', aboutForm.owner_badge);
+      formData.append('owner_bio', aboutForm.owner_bio);
+      formData.append('highlights', JSON.stringify(aboutForm.highlights.map((s) => s.trim()).filter(Boolean)));
+      formData.append('delivery_options', JSON.stringify(aboutForm.delivery_options.map((s) => s.trim()).filter(Boolean)));
+
+      if (aboutImageFile) {
+        formData.append('owner_image', aboutImageFile);
+      } else {
+        formData.append('owner_image_url', aboutForm.owner_image_url || '/owner-bea.jpg');
+      }
+
+      const res = await updateAboutSettings(formData);
+      if (res && res.about) {
+        setAboutForm({
+          ...DEFAULT_ABOUT_FORM,
+          ...res.about,
+          highlights: Array.isArray(res.about.highlights) ? res.about.highlights : [],
+          delivery_options: Array.isArray(res.about.delivery_options) ? res.about.delivery_options : []
+        });
+        setAboutImagePreview(getImageUrl(res.about.owner_image_url));
+        setAboutImageFile(null);
+      }
+      setAboutSuccess('About page saved and updated live!');
+    } catch (err) {
+      setAboutError(err.message || 'Failed to save About page.');
+    } finally {
+      setSavingAbout(false);
+    }
+  };
+
   const selectTab = (tab) => {
     setActiveTab(tab);
     setMobileNavOpen(false);
@@ -786,6 +1049,18 @@ export default function AdminDashboardPage() {
 
           <button
             type="button"
+            className={`admin-nav-item ${activeTab === 'brands' ? 'active' : ''}`}
+            aria-current={activeTab === 'brands' ? 'page' : undefined}
+            onClick={() => selectTab('brands')}
+          >
+            <span>
+              Watch brands
+              <span className="admin-nav-count"> ({managedBrands.length})</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
             className={`admin-nav-item ${activeTab === 'transactions' ? 'active' : ''}`}
             aria-current={activeTab === 'transactions' ? 'page' : undefined}
             onClick={() => selectTab('transactions')}
@@ -794,6 +1069,15 @@ export default function AdminDashboardPage() {
               Featured transactions
               <span className="admin-nav-count"> ({transactions.length})</span>
             </span>
+          </button>
+
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'about' ? 'active' : ''}`}
+            aria-current={activeTab === 'about' ? 'page' : undefined}
+            onClick={() => selectTab('about')}
+          >
+            <span>About page</span>
           </button>
 
           <Link
@@ -823,11 +1107,27 @@ export default function AdminDashboardPage() {
         <header className="admin-header">
           <div>
             <h1 className="admin-title">
-              {activeTab === 'inventory' ? 'Inventory' : 'Featured transactions'}
+              {activeTab === 'inventory'
+                ? 'Inventory'
+                : activeTab === 'brands'
+                  ? 'Watch brands'
+                  : activeTab === 'about'
+                    ? 'About page'
+                    : 'Featured transactions'}
             </h1>
             {activeTab === 'transactions' && (
               <p className="admin-summary">
                 {`${featuredTxCount} featured on homepage, ${transactions.length} total`}
+              </p>
+            )}
+            {activeTab === 'brands' && (
+              <p className="admin-summary">
+                {`Manage the ${managedBrands.length} brand${managedBrands.length === 1 ? '' : 's'} shown in filters, forms, and AI concierge`}
+              </p>
+            )}
+            {activeTab === 'about' && (
+              <p className="admin-summary">
+                Edit the highlights, location, owner bio, and photo shown on your About page
               </p>
             )}
           </div>
@@ -1013,7 +1313,21 @@ export default function AdminDashboardPage() {
                     {loading
                       ? 'Loading featured watch...'
                       : featuredWatch
-                        ? `${featuredWatch.brand} ${featuredWatch.name}, ${formatPrice(featuredWatch.price)}`
+                        ? (() => {
+                            const hSale = getSaleInfo(featuredWatch);
+                            return hSale.isOnSale ? (
+                              <span className="sale-price-wrap" style={{ gap: '10px' }}>
+                                <span>{featuredWatch.brand} {featuredWatch.name},</span>
+                                <span className="price-original" style={{ fontSize: '0.98rem' }}>
+                                  {formatPrice(hSale.originalPrice)}
+                                </span>
+                                <span className="price-sale">{formatPrice(hSale.salePrice)}</span>
+                                <span className="badge-sale">SALE -{hSale.discountPercent}%</span>
+                              </span>
+                            ) : (
+                              `${featuredWatch.brand} ${featuredWatch.name}, ${formatPrice(featuredWatch.price)}`
+                            );
+                          })()
                         : 'No watch featured yet'}
                   </div>
                 </div>
@@ -1156,8 +1470,24 @@ export default function AdminDashboardPage() {
                             {/* Fit (Gender) */}
                             <td>{w.gender || 'Unisex'}</td>
 
-                            {/* Price (right-aligned) */}
-                            <td className="admin-price-col">{formatPrice(w.price)}</td>
+                            {/* Price (right-aligned, with sale strikethrough when active) */}
+                            <td className="admin-price-col">
+                              {(() => {
+                                const wSale = getSaleInfo(w);
+                                if (!wSale.isOnSale) return formatPrice(w.price);
+                                return (
+                                  <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                      <span className="price-original" style={{ fontSize: '0.8rem' }}>
+                                        {formatPrice(wSale.originalPrice)}
+                                      </span>
+                                      <span className="badge-sale">-{wSale.discountPercent}%</span>
+                                    </div>
+                                    <span className="price-sale">{formatPrice(wSale.salePrice)}</span>
+                                  </div>
+                                );
+                              })()}
+                            </td>
 
                             {/* Stock (- count +) */}
                             <td>
@@ -1465,9 +1795,432 @@ export default function AdminDashboardPage() {
             )}
           </section>
         )}
+
+        {/* TAB 3: WATCH BRANDS */}
+        {activeTab === 'brands' && (
+          <>
+            {brandsError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{brandsError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss brand error" onClick={() => setBrandsError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {brandsSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{brandsSuccess}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss brand confirmation" onClick={() => setBrandsSuccess(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <section className="admin-card" style={{ padding: '20px 24px' }} aria-label="Add new watch brand">
+              <form onSubmit={handleAddBrand} style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <div style={{ flex: 1, minWidth: '220px' }}>
+                  <label className="admin-label" htmlFor="admin-new-brand">Add a watch brand</label>
+                  <input
+                    id="admin-new-brand"
+                    name="newBrandName"
+                    type="text"
+                    maxLength={60}
+                    placeholder="e.g. Rolex, Casio, Orient, Citizen"
+                    value={newBrandName}
+                    onChange={(e) => setNewBrandName(e.target.value)}
+                    className="admin-input"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingBrands || !newBrandName.trim()}
+                  className="admin-btn admin-btn-primary"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Add brand</span>
+                </button>
+              </form>
+            </section>
+
+            <section className="admin-card" aria-label="Managed watch brands list">
+              {managedBrands.map((brandName, idx) => {
+                const count = countWatchesForBrand(brandName);
+                const isEditing = editingBrandIndex === idx;
+                return (
+                  <div key={`${brandName}-${idx}`} className="admin-brand-row">
+                    {isEditing ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, minWidth: '220px' }}>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <input
+                            id={`rename-brand-${idx}`}
+                            name={`renameBrand-${idx}`}
+                            type="text"
+                            maxLength={60}
+                            value={editingBrandName}
+                            onChange={(e) => setEditingBrandName(e.target.value)}
+                            className="admin-input"
+                            style={{ flex: 1, minWidth: '180px' }}
+                            aria-label={`Rename ${brandName}`}
+                          />
+                          <button
+                            type="button"
+                            disabled={savingBrands}
+                            className="admin-btn admin-btn-primary"
+                            onClick={() => handleSaveRenameBrand(idx)}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary"
+                            onClick={() => {
+                              setEditingBrandIndex(null);
+                              setEditingBrandName('');
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        {count > 0 && (
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: 'var(--adm-muted)', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={renameExistingWatches}
+                              onChange={(e) => setRenameExistingWatches(e.target.checked)}
+                              style={{ accentColor: 'var(--maroon-primary)' }}
+                            />
+                            <span>Also update {count} watch{count === 1 ? '' : 'es'} currently labeled &ldquo;{brandName}&rdquo;</span>
+                          </label>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                          <div style={{ width: '40px', height: '40px', minWidth: '40px', borderRadius: '10px', background: 'rgba(127, 29, 29, 0.08)', color: 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Tag size={18} aria-hidden="true" />
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--adm-text)' }}>{brandName}</div>
+                            <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                              {count} watch{count === 1 ? '' : 'es'} in inventory
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="admin-btn-icon"
+                            aria-label={`Move ${brandName} up`}
+                            disabled={idx === 0 || savingBrands}
+                            onClick={() => handleMoveBrand(idx, -1)}
+                          >
+                            <ArrowUp size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn-icon"
+                            aria-label={`Move ${brandName} down`}
+                            disabled={idx === managedBrands.length - 1 || savingBrands}
+                            onClick={() => handleMoveBrand(idx, 1)}
+                          >
+                            <ArrowDown size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary"
+                            onClick={() => handleStartRenameBrand(idx)}
+                          >
+                            <Edit size={15} aria-hidden="true" />
+                            <span>Rename</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn-icon"
+                            aria-label={`Remove ${brandName}`}
+                            disabled={managedBrands.length <= 1 || savingBrands}
+                            style={{ color: 'var(--adm-danger)', borderColor: '#FECDCA' }}
+                            onClick={() => setBrandToDelete(brandName)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          </>
+        )}
+
+        {/* TAB 4: ABOUT PAGE EDITOR */}
+        {activeTab === 'about' && (
+          <>
+            {aboutError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{aboutError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss About page error" onClick={() => setAboutError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {aboutSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{aboutSuccess}</span>
+                </div>
+                <Link to="/about" target="_blank" rel="noopener noreferrer" className="admin-btn admin-btn-secondary">
+                  <ExternalLink size={15} aria-hidden="true" />
+                  <span>View About page</span>
+                </Link>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAbout} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div>
+                <label className="admin-label" htmlFor="about-title">Page Title</label>
+                <input
+                  id="about-title"
+                  name="aboutTitle"
+                  type="text"
+                  maxLength={120}
+                  value={aboutForm.title}
+                  onChange={(e) => setAboutForm((prev) => ({ ...prev, title: e.target.value }))}
+                  className="admin-input"
+                />
+              </div>
+
+              {/* Owner Photo */}
+              <div style={{ border: '1px dashed var(--adm-border)', borderRadius: '12px', padding: '18px', background: '#FAF9F9', display: 'flex', gap: '20px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <img
+                  src={aboutImagePreview || '/owner-bea.jpg'}
+                  alt="About page owner preview"
+                  style={{ width: '110px', height: '130px', objectFit: 'cover', borderRadius: '12px', border: '2px solid var(--border-subtle)', background: '#111827' }}
+                />
+                <div style={{ flex: 1, minWidth: '220px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div className="admin-label" style={{ marginBottom: 0 }}>Owner Photo</div>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <label className="admin-btn admin-btn-secondary" style={{ cursor: 'pointer' }}>
+                      <Upload size={16} aria-hidden="true" />
+                      <span>Upload Photo</span>
+                      <input
+                        id="about-owner-photo-file"
+                        name="aboutOwnerPhotoFile"
+                        type="file"
+                        accept="image/png, image/jpeg, image/jpg, image/webp"
+                        onChange={async (e) => {
+                          const rawFile = e.target.files[0];
+                          if (rawFile) {
+                            const file = await compressImageFile(rawFile);
+                            setAboutImageFile(file);
+                            const reader = new FileReader();
+                            reader.onloadend = () => setAboutImagePreview(reader.result);
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      onClick={() => {
+                        setAboutImageFile(null);
+                        setAboutForm((prev) => ({ ...prev, owner_image_url: '/owner-bea.jpg' }));
+                        setAboutImagePreview('/owner-bea.jpg');
+                      }}
+                    >
+                      Use Default Photo
+                    </button>
+                  </div>
+                  <input
+                    id="about-owner-photo-url"
+                    name="aboutOwnerPhotoUrl"
+                    type="text"
+                    inputMode="url"
+                    aria-label="Owner photo HTTPS URL"
+                    placeholder="Or paste HTTPS image URL (or keep /owner-bea.jpg)"
+                    value={aboutForm.owner_image_url}
+                    onChange={(e) => {
+                      setAboutImageFile(null);
+                      setAboutForm((prev) => ({ ...prev, owner_image_url: e.target.value }));
+                      if (e.target.value) setAboutImagePreview(getImageUrl(e.target.value));
+                    }}
+                    className="admin-input"
+                  />
+                </div>
+              </div>
+
+              {/* Highlights */}
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', gap: '10px', flexWrap: 'wrap' }}>
+                  <label className="admin-label" style={{ marginBottom: 0 }}>Highlights (bullet checklist)</label>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    disabled={aboutForm.highlights.length >= 10}
+                    onClick={() => handleAddAboutListItem('highlights')}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Add highlight</span>
+                  </button>
+                </div>
+                {aboutForm.highlights.map((item, idx) => (
+                  <div key={idx} className="admin-about-list-item">
+                    <input
+                      id={`about-highlight-${idx}`}
+                      name={`aboutHighlight-${idx}`}
+                      type="text"
+                      maxLength={120}
+                      value={item}
+                      onChange={(e) => handleAboutListChange('highlights', idx, e.target.value)}
+                      placeholder="e.g. Guaranteed 100% Authentic"
+                      className="admin-input"
+                    />
+                    <button
+                      type="button"
+                      className="admin-btn-icon"
+                      aria-label={`Remove highlight ${idx + 1}`}
+                      onClick={() => handleRemoveAboutListItem('highlights', idx)}
+                      style={{ color: 'var(--adm-danger)', borderColor: '#FECDCA' }}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Location & Delivery */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="about-location">Location Heading</label>
+                  <input
+                    id="about-location"
+                    name="aboutLocation"
+                    type="text"
+                    maxLength={220}
+                    value={aboutForm.location_title}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, location_title: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="about-schedule-note">Meetup / Schedule Note</label>
+                  <input
+                    id="about-schedule-note"
+                    name="aboutScheduleNote"
+                    type="text"
+                    maxLength={260}
+                    value={aboutForm.schedule_note}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, schedule_note: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', gap: '10px', flexWrap: 'wrap' }}>
+                  <label className="admin-label" style={{ marginBottom: 0 }}>Delivery & Shipping Options</label>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    disabled={aboutForm.delivery_options.length >= 10}
+                    onClick={() => handleAddAboutListItem('delivery_options')}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Add option</span>
+                  </button>
+                </div>
+                {aboutForm.delivery_options.map((item, idx) => (
+                  <div key={idx} className="admin-about-list-item">
+                    <input
+                      id={`about-delivery-${idx}`}
+                      name={`aboutDelivery-${idx}`}
+                      type="text"
+                      maxLength={160}
+                      value={item}
+                      onChange={(e) => handleAboutListChange('delivery_options', idx, e.target.value)}
+                      placeholder="e.g. Meetups available within Cebu City"
+                      className="admin-input"
+                    />
+                    <button
+                      type="button"
+                      className="admin-btn-icon"
+                      aria-label={`Remove delivery option ${idx + 1}`}
+                      onClick={() => handleRemoveAboutListItem('delivery_options', idx)}
+                      style={{ color: 'var(--adm-danger)', borderColor: '#FECDCA' }}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Owner Badge & Bio */}
+              <div>
+                <label className="admin-label" htmlFor="about-owner-badge">Owner Section Badge</label>
+                <input
+                  id="about-owner-badge"
+                  name="aboutOwnerBadge"
+                  type="text"
+                  maxLength={60}
+                  value={aboutForm.owner_badge}
+                  onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_badge: e.target.value }))}
+                  className="admin-input"
+                  style={{ maxWidth: '300px' }}
+                />
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="about-owner-bio">Owner Message / Bio</label>
+                <textarea
+                  id="about-owner-bio"
+                  name="aboutOwnerBio"
+                  rows={4}
+                  maxLength={1500}
+                  value={aboutForm.owner_bio}
+                  onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_bio: e.target.value }))}
+                  className="admin-textarea"
+                />
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <Link to="/about" target="_blank" rel="noopener noreferrer" className="admin-btn admin-btn-secondary">
+                  <ExternalLink size={15} aria-hidden="true" />
+                  <span>Preview About page</span>
+                </Link>
+                <button type="submit" disabled={savingAbout} className="admin-btn admin-btn-primary">
+                  {savingAbout ? 'Saving...' : 'Save About page'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </main>
 
       {/* Confirm Modals */}
+      <ConfirmModal
+        isOpen={!!brandToDelete}
+        title="Remove Watch Brand?"
+        message={`Remove "${brandToDelete}" from your storefront brand list? Existing watches labeled "${brandToDelete}" will remain in your inventory.`}
+        confirmText="Remove"
+        onConfirm={handleConfirmDeleteBrand}
+        onCancel={() => setBrandToDelete(null)}
+        loading={savingBrands}
+      />
       <ConfirmModal
         isOpen={!!deleteId}
         title="Delete Watch Listing?"
@@ -1629,6 +2382,93 @@ export default function AdminDashboardPage() {
                     className="admin-input"
                   />
                 </div>
+              </div>
+
+              {/* Separate Sale Pricing Option */}
+              <div className="admin-sale-box">
+                <div className="admin-label">Pricing Display Option</div>
+                <div className="admin-sale-toggle-row" role="group" aria-label="Pricing display mode">
+                  <button
+                    type="button"
+                    className={`admin-sale-option ${!watchIsOnSale ? 'active' : ''}`}
+                    aria-pressed={!watchIsOnSale}
+                    onClick={() => setWatchIsOnSale(false)}
+                  >
+                    Regular Price
+                  </button>
+                  <button
+                    type="button"
+                    className={`admin-sale-option ${watchIsOnSale ? 'active' : ''}`}
+                    aria-pressed={watchIsOnSale}
+                    onClick={() => {
+                      setWatchIsOnSale(true);
+                      if (!watchOriginalPrice && watchInitialPrice !== null && watchInitialPrice > Number(watchPrice || 0)) {
+                        setWatchOriginalPrice(String(watchInitialPrice));
+                      }
+                    }}
+                  >
+                    On Sale (Strikethrough)
+                  </button>
+                </div>
+
+                {editingWatch && !watchIsOnSale && watchInitialPrice !== null && watchPrice !== '' && Number(watchPrice) < watchInitialPrice && Number(watchPrice) >= 0 && (
+                  <div className="admin-sale-prompt">
+                    <span>
+                      Price lowered from <strong>{formatPrice(watchInitialPrice)}</strong> to <strong>{formatPrice(watchPrice)}</strong>.
+                    </span>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-primary"
+                      style={{ minHeight: '36px', padding: '0 14px', fontSize: '0.82rem' }}
+                      onClick={() => {
+                        setWatchIsOnSale(true);
+                        setWatchOriginalPrice(String(watchInitialPrice));
+                      }}
+                    >
+                      Show as sale price
+                    </button>
+                  </div>
+                )}
+
+                {watchIsOnSale && (
+                  <div style={{ marginTop: '12px' }}>
+                    <label className="admin-label" htmlFor="watch-original-price">Original Price (₱ PHP, crossed out) *</label>
+                    <input
+                      id="watch-original-price"
+                      name="watchOriginalPrice"
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      placeholder="e.g. 6500"
+                      value={watchOriginalPrice}
+                      onChange={(e) => setWatchOriginalPrice(e.target.value)}
+                      className="admin-input"
+                    />
+                    {(() => {
+                      const previewSale = getSaleInfo({
+                        price: watchPrice,
+                        is_on_sale: true,
+                        original_price: watchOriginalPrice
+                      });
+                      if (!previewSale.isOnSale) {
+                        return (
+                          <div style={{ fontSize: '0.82rem', color: 'var(--adm-danger)', marginTop: '6px' }}>
+                            Original price must be higher than the sale price ({formatPrice(watchPrice)}).
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="sale-price-wrap" style={{ fontSize: '1rem', marginTop: '10px' }}>
+                          <span style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>Live preview:</span>
+                          <span className="price-original">{formatPrice(previewSale.originalPrice)}</span>
+                          <span className="price-sale">{formatPrice(previewSale.salePrice)}</span>
+                          <span className="badge-sale">SALE -{previewSale.discountPercent}%</span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
 
               <div className="admin-field">

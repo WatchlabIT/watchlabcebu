@@ -24,7 +24,8 @@ function formatPhp(price) {
   return '₱' + num.toLocaleString('en-PH', { maximumFractionDigits: 0 });
 }
 
-function buildServerSystemInstruction(watches = []) {
+function buildServerSystemInstruction(watches = [], brands = []) {
+  const brandListText = brands.length > 0 ? brands.map((b) => sanitizePromptField(b, 60)).join(', ') : 'Seiko, Tissot, Omega, Tag Heuer';
   const catalogLines = watches.slice(0, MAX_WATCHES_IN_PROMPT).map((w, i) => {
     const brand = sanitizePromptField(w.brand, 60);
     const name = sanitizePromptField(w.name, 100);
@@ -32,8 +33,12 @@ function buildServerSystemInstruction(watches = []) {
     const gender = sanitizePromptField(w.gender || 'Unisex', 20);
     const desc = sanitizePromptField(w.description || 'Luxury timepiece', 180);
     const stockText = Number(w.stock) > 0 ? `IN STOCK (${Number(w.stock)} available)` : 'SOLD OUT';
+    const isSale = Boolean(w.is_on_sale && Number(w.original_price) > Number(w.price));
+    const priceText = isSale
+      ? `${formatPhp(w.price)} (ON SALE, was ${formatPhp(w.original_price)})`
+      : formatPhp(w.price);
     const id = sanitizePromptField(w.id, 20);
-    return `${i + 1}. [WATCH_ID:${id}] ${brand} - ${name} | Price: ${formatPhp(w.price)} | Condition: ${condition} | Gender: ${gender} | ${stockText} | ${desc}`;
+    return `${i + 1}. [WATCH_ID:${id}] ${brand} - ${name} | Price: ${priceText} | Condition: ${condition} | Gender: ${gender} | ${stockText} | ${desc}`;
   });
 
   const catalogText = catalogLines.length > 0
@@ -43,7 +48,7 @@ function buildServerSystemInstruction(watches = []) {
   return `You are WatchLab Cebu's official AI Luxury Watch Specialist and Virtual Concierge.
 Location: Gorordo Avenue, Cebu City, Philippines.
 Founder: Bea.
-Specialization: Authentic Seiko, Tissot, Omega, and Tag Heuer timepieces.
+Specialization: Authentic ${brandListText} timepieces.
 Credibility: DTI Registered, 300+ Watches Sold, 100% Guaranteed Authentic, Warranty Included.
 Fulfillment: Meetups in Cebu City (Gorordo Ave), local delivery (Maxim/Angkas), nationwide shipping (LBC), worldwide shipping (DHL Express).
 
@@ -119,7 +124,8 @@ router.post('/ai/chat', async (req, res) => {
 
     // Always build system prompt server-side; completely ignore any client-supplied systemInstruction
     const watches = await dbOps.getAllWatches();
-    const systemInstruction = buildServerSystemInstruction(watches);
+    const brands = dbOps.getManagedBrands();
+    const systemInstruction = buildServerSystemInstruction(watches, brands);
 
     const formattedMessages = [
       { role: 'system', content: systemInstruction },

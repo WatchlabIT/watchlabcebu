@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, ShieldCheck, AlertCircle } from 'lucide-react';
 import { fetchWatchById } from '../utils/api';
-import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl } from '../utils/format';
+import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from '../components/ProtectedImage';
 
 export default function WatchDetailPage() {
@@ -60,6 +60,7 @@ export default function WatchDetailPage() {
 
   const isAvailable = watch.stock > 0;
   const whatsappUrl = getWhatsAppUrl(watch.name, watch.price);
+  const sale = getSaleInfo(watch);
 
   return (
     <div className="page-fade-in" style={{ padding: '40px 0 80px' }}>
@@ -215,18 +216,33 @@ export default function WatchDetailPage() {
             <div className="glass-card" style={{
               padding: '24px',
               marginBottom: '32px',
-              background: 'rgba(220, 38, 38, 0.04)',
+              background: 'rgba(127, 29, 29, 0.04)',
               border: '1px solid var(--border-subtle)'
             }}>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '4px', fontWeight: 600 }}>
-                Listed Price (Philippine Pesos)
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {sale.isOnSale ? 'Sale Price (Philippine Pesos)' : 'Listed Price (Philippine Pesos)'}
+                </span>
+                {sale.isOnSale && (
+                  <span className="badge-sale" style={{ fontSize: '0.75rem', padding: '4px 10px' }}>
+                    SALE • SAVE {formatPrice(sale.savings)} ({sale.discountPercent}% OFF)
+                  </span>
+                )}
               </div>
-              <div style={{
-                fontSize: '2.4rem',
-                fontWeight: 800,
-                color: 'var(--red-primary)'
-              }}>
-                {formatPrice(watch.price)}
+              <div className="sale-price-wrap" style={{ alignItems: 'baseline', gap: '14px' }}>
+                {sale.isOnSale && (
+                  <span className="price-original" style={{ fontSize: '1.35rem' }}>
+                    {formatPrice(sale.originalPrice)}
+                  </span>
+                )}
+                <span style={{
+                  fontSize: '2.4rem',
+                  fontWeight: 800,
+                  color: 'var(--maroon-primary)',
+                  lineHeight: 1.1
+                }}>
+                  {formatPrice(watch.price)}
+                </span>
               </div>
             </div>
 

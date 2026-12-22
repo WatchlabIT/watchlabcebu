@@ -76,10 +76,34 @@ function resolveTransactionImageRef(url, existingTx) {
   return url;
 }
 
+const ABOUT_MEDIA_REF_RE = /^\/api\/media\/about(?:\?.*)?$/;
+
+function serializeAbout(about) {
+  if (!about || typeof about !== 'object') return about;
+  const rawImg = about.owner_image_url || '/owner-bea.jpg';
+  const publicImg = typeof rawImg === 'string' && rawImg.startsWith('data:')
+    ? `/api/media/about?v=${getVersionTag(about)}`
+    : rawImg;
+  return {
+    ...about,
+    owner_image_url: publicImg
+  };
+}
+
+function resolveAboutImageRef(url, existingAbout) {
+  if (typeof url !== 'string') return url;
+  if (ABOUT_MEDIA_REF_RE.test(url.trim())) {
+    return existingAbout?.owner_image_url || '/owner-bea.jpg';
+  }
+  return url;
+}
+
 module.exports = {
   getWatchImagesArray,
   serializeWatch,
   serializeTransaction,
+  serializeAbout,
   resolveWatchImageRefs,
-  resolveTransactionImageRef
+  resolveTransactionImageRef,
+  resolveAboutImageRef
 };

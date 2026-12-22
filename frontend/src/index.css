@@ -1638,3 +1638,134 @@ img, .protected-image {
     padding: 20px;
   }
 }
+
+/* ==========================================================================
+   Sale Price Effect (Shared across storefront & admin)
+   ========================================================================== */
+.sale-price-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-original {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  font-weight: 500;
+}
+
+.price-sale {
+  color: var(--maroon-primary);
+  font-weight: 800;
+}
+
+.badge-sale {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--maroon-gradient);
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Admin Watch Brands, About Editor & Sale Pricing Box
+   ========================================================================== */
+.admin-success {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #ECFDF3;
+  border: 1px solid #ABEFC6;
+  color: #067647;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.admin-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--adm-row-border);
+  flex-wrap: wrap;
+}
+
+.admin-brand-row:last-child {
+  border-bottom: none;
+}
+
+.admin-brand-row:hover {
+  background: var(--adm-surface-hover);
+}
+
+.admin-sale-box {
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 16px;
+  background: #FFF9F9;
+  margin-bottom: 16px;
+}
+
+.admin-sale-toggle-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.admin-sale-option {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: #FFFFFF;
+  color: var(--adm-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.admin-sale-option.active {
+  background: var(--maroon-gradient);
+  color: #FFFFFF;
+  border-color: var(--maroon-dark);
+  box-shadow: 0 4px 12px rgba(127, 29, 29, 0.22);
+}
+
+.admin-sale-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1px solid rgba(127, 29, 29, 0.28);
+  color: var(--adm-text);
+  font-size: 0.85rem;
+  margin-top: 8px;
+}
+
+.admin-about-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}

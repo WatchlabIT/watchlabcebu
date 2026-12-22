@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Upload, Image as ImageIcon, Save, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { fetchWatchById, createWatch, updateWatch } from '../utils/api';
-import { getImageUrl } from '../utils/format';
+import { fetchWatchById, createWatch, updateWatch, fetchManagedBrands } from '../utils/api';
+import { getImageUrl, formatPrice, getSaleInfo } from '../utils/format';
 
 export default function AdminWatchFormPage() {
   const { id } = useParams();
@@ -14,27 +14,43 @@ export default function AdminWatchFormPage() {
   const [customBrand, setCustomBrand] = useState('');
   const [gender, setGender] = useState('Unisex');
   const [price, setPrice] = useState('');
+  const [initialPrice, setInitialPrice] = useState(null);
+  const [isOnSale, setIsOnSale] = useState(false);
+  const [originalPrice, setOriginalPrice] = useState('');
   const [stock, setStock] = useState('1');
   const [condition, setCondition] = useState('Brand New');
   const [description, setDescription] = useState('');
   const [imageList, setImageList] = useState([]); // Array of { id, url, file, preview }
   const [urlInput, setUrlInput] = useState('');
+  const [managedBrands, setManagedBrands] = useState(['Seiko', 'Tissot', 'Omega', 'Tag Heuer']);
 
   const [loading, setLoading] = useState(isEditMode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  const brandOptions = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer', 'Other'];
+  const brandOptions = [...managedBrands, 'Other'];
 
   useEffect(() => {
-    if (isEditMode) {
-      async function loadWatch() {
+    let active = true;
+    async function loadInitial() {
+      let currentBrands = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
+      try {
+        const bRes = await fetchManagedBrands();
+        if (bRes && Array.isArray(bRes.brands) && bRes.brands.length > 0) {
+          currentBrands = bRes.brands;
+          if (active) setManagedBrands(currentBrands);
+        }
+      } catch {
+        // Use fallback brands
+      }
+
+      if (isEditMode) {
         try {
           const res = await fetchWatchById(id);
-          if (res && res.watch) {
+          if (active && res && res.watch) {
             const w = res.watch;
             setName(w.name);
-            if (brandOptions.includes(w.brand)) {
+            if (currentBrands.includes(w.brand)) {
               setBrand(w.brand);
             } else {
               setBrand('Other');
@@ -42,6 +58,9 @@ export default function AdminWatchFormPage() {
             }
             setGender(w.gender || 'Unisex');
             setPrice(w.price.toString());
+            setInitialPrice(Number(w.price));
+            setIsOnSale(Boolean(w.is_on_sale && Number(w.original_price) > Number(w.price)));
+            setOriginalPrice(w.original_price ? String(w.original_price) : '');
             setStock(w.stock.toString());
             setCondition(w.condition);
             setDescription(w.description);
@@ -56,17 +75,18 @@ export default function AdminWatchFormPage() {
               file: null,
               preview: getImageUrl(img)
             })));
-          } else {
+          } else if (active) {
             setError('Watch listing not found.');
           }
-        } catch (err) {
-          setError('Failed to fetch watch details.');
+        } catch {
+          if (active) setError('Failed to fetch watch details.');
         } finally {
-          setLoading(false);
+          if (active) setLoading(false);
         }
       }
-      loadWatch();
     }
+    loadInitial();
+    return () => { active = false; };
   }, [id, isEditMode]);
 
   const handleNameChange = (e) => {
@@ -168,12 +188,20 @@ export default function AdminWatchFormPage() {
       return;
     }
 
+    if (isOnSale && (!originalPrice || Number(originalPrice) <= Number(price))) {
+      setError('Original price must be higher than the sale price when marked On Sale.');
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const formData = new FormData();
       formData.append('name', name);
       formData.append('brand', finalBrand);
       formData.append('gender', gender);
       formData.append('price', price);
+      formData.append('is_on_sale', String(isOnSale));
+      formData.append('original_price', isOnSale ? String(originalPrice) : '');
       formData.append('stock', stock);
       formData.append('condition', condition);
       formData.append('description', description);
@@ -365,6 +393,85 @@ export default function AdminWatchFormPage() {
                 className="form-input"
               />
             </div>
+          </div>
+
+          {/* Sale Pricing Option */}
+          <div className="admin-sale-box">
+            <label className="form-label" style={{ marginBottom: '8px', display: 'block' }}>Pricing Display Option</label>
+            <div className="admin-sale-toggle-row">
+              <button
+                type="button"
+                className={`admin-sale-option ${!isOnSale ? 'active' : ''}`}
+                aria-pressed={!isOnSale}
+                onClick={() => setIsOnSale(false)}
+              >
+                Regular Price
+              </button>
+              <button
+                type="button"
+                className={`admin-sale-option ${isOnSale ? 'active' : ''}`}
+                aria-pressed={isOnSale}
+                onClick={() => {
+                  setIsOnSale(true);
+                  if (!originalPrice && initialPrice !== null && initialPrice > Number(price || 0)) {
+                    setOriginalPrice(String(initialPrice));
+                  }
+                }}
+              >
+                On Sale (Strikethrough)
+              </button>
+            </div>
+
+            {isEditMode && !isOnSale && initialPrice !== null && price !== '' && Number(price) < initialPrice && Number(price) >= 0 && (
+              <div className="admin-sale-prompt">
+                <span>
+                  Price lowered from <strong>{formatPrice(initialPrice)}</strong> to <strong>{formatPrice(price)}</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-maroon"
+                  style={{ padding: '6px 14px', fontSize: '0.82rem' }}
+                  onClick={() => {
+                    setIsOnSale(true);
+                    setOriginalPrice(String(initialPrice));
+                  }}
+                >
+                  Show as sale price
+                </button>
+              </div>
+            )}
+
+            {isOnSale && (
+              <div style={{ marginTop: '12px' }}>
+                <div className="form-group" style={{ marginBottom: '8px' }}>
+                  <label className="form-label">Original Price (₱ PHP, crossed out) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    placeholder="e.g. 6500"
+                    value={originalPrice}
+                    onChange={(e) => setOriginalPrice(e.target.value)}
+                    className="form-input"
+                  />
+                </div>
+                {(() => {
+                  const previewSale = getSaleInfo({ price, is_on_sale: true, original_price: originalPrice });
+                  if (!previewSale.isOnSale) {
+                    return <div style={{ fontSize: '0.82rem', color: '#DC2626' }}>Original price must be higher than the sale price ({formatPrice(price)}).</div>;
+                  }
+                  return (
+                    <div className="sale-price-wrap" style={{ fontSize: '1rem', marginTop: '6px' }}>
+                      <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Preview:</span>
+                      <span className="price-original">{formatPrice(previewSale.originalPrice)}</span>
+                      <span className="price-sale">{formatPrice(previewSale.salePrice)}</span>
+                      <span className="badge-sale">SALE -{previewSale.discountPercent}%</span>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           {/* Description */}

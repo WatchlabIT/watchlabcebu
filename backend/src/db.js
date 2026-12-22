@@ -5,6 +5,30 @@ const bcrypt = require('bcryptjs');
 // Determine writable DB path (supports custom DB_PATH environment variable on Railway)
 const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'watchlab.json');
 
+const DEFAULT_BRANDS = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
+
+const DEFAULT_ABOUT = {
+  title: 'About Watch Lab Cebu',
+  highlights: [
+    'Cebu’s Trusted Watch Dealer',
+    'DTI Registered',
+    '300 + Watches Sold',
+    'Guaranteed 100% Authentic',
+    'Warranty Included'
+  ],
+  location_title: 'We are located at Gorordo Avenue, Cebu City.',
+  delivery_options: [
+    'Meetups available within Cebu City',
+    'Delivery via Maxim / Angkas',
+    'Worldwide Shipping via LBC and DHL Express'
+  ],
+  schedule_note: 'Send us a message in advance to schedule a meetup.',
+  owner_badge: 'MEET THE OWNER',
+  owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
+  owner_image_url: '/owner-bea.jpg',
+  updated_at: null
+};
+
 // In-memory cache
 let memoryDb = null;
 
@@ -267,6 +291,10 @@ const dbOps = {
       name: watchData.name,
       brand: watchData.brand,
       price: Number(watchData.price),
+      original_price: watchData.is_on_sale && Number(watchData.original_price) > Number(watchData.price)
+        ? Number(watchData.original_price)
+        : null,
+      is_on_sale: Boolean(watchData.is_on_sale && Number(watchData.original_price) > Number(watchData.price)),
       stock: Number(watchData.stock),
       condition: watchData.condition,
       gender: watchData.gender || 'Unisex',
@@ -294,11 +322,24 @@ const dbOps = {
       ? (Array.isArray(watchData.images) ? watchData.images : [watchData.images])
       : (existing.images || (existing.image_url ? [existing.image_url] : []));
 
+    const nextPrice = watchData.price !== undefined ? Number(watchData.price) : Number(existing.price);
+    const nextIsOnSale = watchData.is_on_sale !== undefined
+      ? Boolean(watchData.is_on_sale)
+      : Boolean(existing.is_on_sale);
+    const nextOriginalPriceRaw = watchData.original_price !== undefined
+      ? watchData.original_price
+      : existing.original_price;
+    const nextOriginalPrice = nextIsOnSale && Number(nextOriginalPriceRaw) > nextPrice
+      ? Number(nextOriginalPriceRaw)
+      : null;
+
     const updatedWatch = {
       ...existing,
       name: watchData.name !== undefined ? watchData.name : existing.name,
       brand: watchData.brand !== undefined ? watchData.brand : existing.brand,
-      price: watchData.price !== undefined ? Number(watchData.price) : existing.price,
+      price: nextPrice,
+      original_price: nextOriginalPrice,
+      is_on_sale: Boolean(nextIsOnSale && nextOriginalPrice !== null),
       stock: watchData.stock !== undefined ? Number(watchData.stock) : existing.stock,
       condition: watchData.condition !== undefined ? watchData.condition : existing.condition,
       gender: watchData.gender !== undefined ? watchData.gender : (existing.gender || 'Unisex'),
@@ -364,6 +405,65 @@ const dbOps = {
     };
     saveDatabase(db);
     return db.settings.google_sheets;
+  },
+
+  // Managed Storefront Brands
+  getManagedBrands: () => {
+    const db = loadDatabase();
+    if (Array.isArray(db.settings?.brands) && db.settings.brands.length > 0) {
+      return [...db.settings.brands];
+    }
+    return [...DEFAULT_BRANDS];
+  },
+
+  updateManagedBrands: (brands, rename) => {
+    const db = loadDatabase();
+    if (!db.settings) db.settings = {};
+    db.settings.brands = [...brands];
+
+    let updatedWatchesCount = 0;
+    if (rename && typeof rename.from === 'string' && typeof rename.to === 'string') {
+      const fromLower = rename.from.trim().toLowerCase();
+      const toName = rename.to.trim();
+      if (fromLower && toName && fromLower !== toName.toLowerCase()) {
+        for (const w of db.watches) {
+          if (w && typeof w.brand === 'string' && w.brand.trim().toLowerCase() === fromLower) {
+            w.brand = toName;
+            w.updated_at = new Date().toISOString();
+            updatedWatchesCount++;
+          }
+        }
+      }
+    }
+
+    saveDatabase(db);
+    return { brands: db.settings.brands, updatedWatchesCount };
+  },
+
+  // Editable About Page Content
+  getAboutContent: () => {
+    const db = loadDatabase();
+    const saved = db.settings?.about && typeof db.settings.about === 'object' ? db.settings.about : {};
+    return {
+      ...DEFAULT_ABOUT,
+      ...saved,
+      highlights: Array.isArray(saved.highlights) ? saved.highlights : [...DEFAULT_ABOUT.highlights],
+      delivery_options: Array.isArray(saved.delivery_options) ? saved.delivery_options : [...DEFAULT_ABOUT.delivery_options]
+    };
+  },
+
+  updateAboutContent: (updates) => {
+    const db = loadDatabase();
+    if (!db.settings) db.settings = {};
+    const current = dbOps.getAboutContent();
+    const nextAbout = {
+      ...current,
+      ...updates,
+      updated_at: new Date().toISOString()
+    };
+    db.settings.about = nextAbout;
+    saveDatabase(db);
+    return nextAbout;
   },
 
   // Transactions CRUD

@@ -5,7 +5,7 @@ import WatchCard from '../components/WatchCard';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
 import { fetchWatches, fetchTransactions } from '../utils/api';
-import { getImageUrl, getMessengerUrl, formatPrice } from '../utils/format';
+import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo } from '../utils/format';
 
 export default function HomePage() {
   const [newArrivals, setNewArrivals] = useState([]);
@@ -592,14 +592,22 @@ export default function HomePage() {
                                 >
                                   {currentHero.name}
                                 </Link>
-                                <div style={{
-                                  fontSize: '1.2rem',
-                                  fontWeight: 800,
-                                  color: 'var(--maroon-primary)',
-                                  marginTop: '2px'
-                                }}>
-                                  {formatPrice(currentHero.price)}
-                                </div>
+                                {(() => {
+                                  const heroSale = getSaleInfo(currentHero);
+                                  return (
+                                    <div className="sale-price-wrap" style={{ marginTop: '2px', fontSize: '1.2rem' }}>
+                                      {heroSale.isOnSale && (
+                                        <span className="price-original" style={{ fontSize: '0.92rem' }}>
+                                          {formatPrice(heroSale.originalPrice)}
+                                        </span>
+                                      )}
+                                      <span className="price-sale">{formatPrice(currentHero.price)}</span>
+                                      {heroSale.isOnSale && (
+                                        <span className="badge-sale">SALE</span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               <Link

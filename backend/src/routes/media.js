@@ -49,6 +49,17 @@ router.get('/media/watch/:id/:index', async (req, res) => {
   }
 });
 
+// GET /api/media/about - Serve owner photo as cacheable binary response
+router.get('/media/about', (req, res) => {
+  try {
+    const about = dbOps.getAboutContent();
+    return sendMediaResponse(res, about?.owner_image_url || '/owner-bea.jpg');
+  } catch (err) {
+    console.error('About media error:', err.message);
+    return res.status(500).end();
+  }
+});
+
 // GET /api/media/transaction/:id - Serve transaction image as cacheable binary response
 router.get('/media/transaction/:id', async (req, res) => {
   try {

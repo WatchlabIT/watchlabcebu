@@ -10,6 +10,10 @@ const apiCache = {
   watchesTime: 0,
   brands: null,
   brandsTime: 0,
+  managedBrands: null,
+  managedBrandsTime: 0,
+  about: null,
+  aboutTime: 0,
   transactions: null,
   transactionsTime: 0
 };
@@ -22,6 +26,10 @@ export function clearApiCache() {
   apiCache.watchesTime = 0;
   apiCache.brands = null;
   apiCache.brandsTime = 0;
+  apiCache.managedBrands = null;
+  apiCache.managedBrandsTime = 0;
+  apiCache.about = null;
+  apiCache.aboutTime = 0;
   apiCache.transactions = null;
   apiCache.transactionsTime = 0;
 }
@@ -290,4 +298,64 @@ export async function deleteTransaction(id) {
   });
 
   return await parseJsonResponse(res, 'Failed to delete transaction.');
+}
+
+// Storefront Settings API Helpers (Managed Brands & About Page)
+export async function fetchManagedBrands() {
+  if (apiCache.managedBrands && (Date.now() - apiCache.managedBrandsTime < CACHE_TTL)) {
+    return apiCache.managedBrands;
+  }
+
+  const data = await dedupedFetch('managed_brands', async () => {
+    const res = await apiFetch(`${API_BASE}/settings/brands`);
+    return await parseJsonResponse(res, 'Failed to fetch watch brands.');
+  });
+
+  if (data && Array.isArray(data.brands)) {
+    apiCache.managedBrands = data;
+    apiCache.managedBrandsTime = Date.now();
+  }
+
+  return data;
+}
+
+export async function updateManagedBrands(payload) {
+  clearApiCache();
+  const res = await apiFetch(`${API_BASE}/settings/brands`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  return await parseJsonResponse(res, 'Failed to update watch brands.');
+}
+
+export async function fetchAboutSettings() {
+  if (apiCache.about && (Date.now() - apiCache.aboutTime < CACHE_TTL)) {
+    return apiCache.about;
+  }
+
+  const data = await dedupedFetch('about_settings', async () => {
+    const res = await apiFetch(`${API_BASE}/settings/about`);
+    return await parseJsonResponse(res, 'Failed to fetch About page details.');
+  });
+
+  if (data && data.about) {
+    apiCache.about = data;
+    apiCache.aboutTime = Date.now();
+  }
+
+  return data;
+}
+
+export async function updateAboutSettings(formData) {
+  clearApiCache();
+  const isMultipart = formData instanceof FormData;
+  const res = await apiFetch(`${API_BASE}/settings/about`, {
+    method: 'PUT',
+    headers: isMultipart ? {} : { 'Content-Type': 'application/json' },
+    body: isMultipart ? formData : JSON.stringify(formData)
+  });
+
+  return await parseJsonResponse(res, 'Failed to update About page details.');
 }

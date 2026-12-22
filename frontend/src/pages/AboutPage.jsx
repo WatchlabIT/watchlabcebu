@@ -1,26 +1,65 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { MapPin, CheckCircle2, MessageSquare, Instagram, Facebook } from 'lucide-react';
 import ScrollReveal from '../components/ScrollReveal';
-import { getWhatsAppUrl, getMessengerUrl } from '../utils/format';
+import { fetchAboutSettings } from '../utils/api';
+import { getWhatsAppUrl, getMessengerUrl, getImageUrl } from '../utils/format';
+
+const DEFAULT_ABOUT = {
+  title: 'About Watch Lab Cebu',
+  highlights: [
+    'Cebu’s Trusted Watch Dealer',
+    'DTI Registered',
+    '300 + Watches Sold',
+    'Guaranteed 100% Authentic',
+    'Warranty Included'
+  ],
+  location_title: 'We are located at Gorordo Avenue, Cebu City.',
+  delivery_options: [
+    'Meetups available within Cebu City',
+    'Delivery via Maxim / Angkas',
+    'Worldwide Shipping via LBC and DHL Express'
+  ],
+  schedule_note: 'Send us a message in advance to schedule a meetup.',
+  owner_badge: 'MEET THE OWNER',
+  owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
+  owner_image_url: '/owner-bea.jpg'
+};
 
 export default function AboutPage() {
-  const highlights = [
-    "Cebu’s Trusted Watch Dealer",
-    "DTI Registered",
-    "300 + Watches Sold",
-    "Guaranteed 100% Authentic",
-    "Warranty Included"
-  ];
+  const [about, setAbout] = useState(DEFAULT_ABOUT);
+
+  useEffect(() => {
+    let active = true;
+    fetchAboutSettings()
+      .then((res) => {
+        if (active && res && res.about) {
+          setAbout({
+            ...DEFAULT_ABOUT,
+            ...res.about,
+            highlights: Array.isArray(res.about.highlights) && res.about.highlights.length > 0
+              ? res.about.highlights
+              : DEFAULT_ABOUT.highlights,
+            delivery_options: Array.isArray(res.about.delivery_options) && res.about.delivery_options.length > 0
+              ? res.about.delivery_options
+              : DEFAULT_ABOUT.delivery_options
+          });
+        }
+      })
+      .catch(() => {
+        // Keep default fallback silently if settings endpoint is unavailable
+      });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="page-fade-in" style={{ padding: '24px 0 80px', background: '#FAFAFA' }}>
       <div className="container" style={{ maxWidth: '1080px' }}>
-        
+
         {/* Header */}
         <ScrollReveal animation="up">
           <div style={{ textAlign: 'center', marginBottom: '40px' }}>
             <h1 className="font-serif gradient-text" style={{ fontSize: '2.5rem', fontWeight: 800, marginBottom: '12px' }}>
-              About Watch Lab Cebu
+              {about.title}
             </h1>
             <div style={{ width: '40px', height: '3px', background: 'var(--maroon-primary)', margin: '0 auto', borderRadius: '2px' }} />
           </div>
@@ -44,8 +83,8 @@ export default function AboutPage() {
               minHeight: '480px'
             }}>
               <img
-                src="/owner-bea.jpg"
-                alt="Bea - Founder of Watch Lab Cebu"
+                src={getImageUrl(about.owner_image_url)}
+                alt="Owner of Watch Lab Cebu"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -70,7 +109,7 @@ export default function AboutPage() {
             }}>
               {/* Key Highlights */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {highlights.map((item, idx) => (
+                {about.highlights.map((item, idx) => (
                   <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.98rem', fontWeight: 700, color: '#FFFFFF' }}>
                     <CheckCircle2 size={18} color="#FFFFFF" style={{ flexShrink: 0 }} />
                     <span>{item}</span>
@@ -83,16 +122,18 @@ export default function AboutPage() {
               {/* Location & Delivery Info */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.92rem', color: 'rgba(255, 255, 255, 0.95)', lineHeight: '1.5' }}>
                 <p style={{ fontWeight: 800, color: '#FFFFFF', fontSize: '0.98rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <MapPin size={18} color="#FFFFFF" /> We are located at Gorordo Avenue, Cebu City.
+                  <MapPin size={18} color="#FFFFFF" /> {about.location_title}
                 </p>
                 <div style={{ paddingLeft: '26px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  <div>• Meetups available within Cebu City</div>
-                  <div>• Delivery via Maxim / Angkas</div>
-                  <div>• Worldwide Shipping via LBC and DHL Express</div>
+                  {about.delivery_options.map((opt, idx) => (
+                    <div key={idx}>• {opt}</div>
+                  ))}
                 </div>
-                <p style={{ fontStyle: 'italic', color: 'rgba(255, 255, 255, 0.8)', marginTop: '4px', marginBottom: 0, paddingLeft: '26px', fontSize: '0.82rem' }}>
-                  Send us a message in advance to schedule a meetup.
-                </p>
+                {about.schedule_note && (
+                  <p style={{ fontStyle: 'italic', color: 'rgba(255, 255, 255, 0.8)', marginTop: '4px', marginBottom: 0, paddingLeft: '26px', fontSize: '0.82rem' }}>
+                    {about.schedule_note}
+                  </p>
+                )}
               </div>
 
               <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.2)' }} />
@@ -113,10 +154,10 @@ export default function AboutPage() {
                   marginBottom: '10px',
                   boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)'
                 }}>
-                  MEET THE OWNER
+                  {about.owner_badge}
                 </div>
-                <p style={{ fontSize: '0.95rem', color: '#FFFFFF', lineHeight: '1.6', margin: 0 }}>
-                  Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!
+                <p style={{ fontSize: '0.95rem', color: '#FFFFFF', lineHeight: '1.6', margin: 0, whiteSpace: 'pre-line' }}>
+                  {about.owner_bio}
                 </p>
               </div>
 

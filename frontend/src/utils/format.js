@@ -29,9 +29,24 @@ export function getMessengerUrl(watchName = '', price = 0) {
   return `https://m.me/${pageId}`;
 }
 
+// Compute normalized sale pricing info for a watch
+export function getSaleInfo(watch) {
+  const salePrice = Number(watch?.price || 0);
+  const rawOriginal = Number(watch?.original_price);
+  const flagged = watch?.is_on_sale === true || watch?.is_on_sale === 'true' || watch?.is_on_sale === 1;
+  const isOnSale = Boolean(flagged && Number.isFinite(rawOriginal) && rawOriginal > salePrice && salePrice >= 0);
+  if (!isOnSale) {
+    return { isOnSale: false, originalPrice: null, salePrice, discountPercent: 0, savings: 0 };
+  }
+  const savings = Math.max(0, rawOriginal - salePrice);
+  const discountPercent = rawOriginal > 0 ? Math.max(1, Math.round((savings / rawOriginal) * 100)) : 0;
+  return { isOnSale: true, originalPrice: rawOriginal, salePrice, discountPercent, savings };
+}
+
 const DATA_IMAGE_PREFIX_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
 const SAFE_UPLOAD_PATH_RE = /^\/uploads\/[A-Za-z0-9._-]+$/;
-const SAFE_MEDIA_PATH_RE = /^\/api\/media\/(watch\/[A-Za-z0-9_-]+\/\d+|transaction\/[A-Za-z0-9_-]+)(\?v=[0-9]+)?$/;
+const SAFE_MEDIA_PATH_RE = /^\/api\/media\/(watch\/[A-Za-z0-9_-]+\/\d+|transaction\/[A-Za-z0-9_-]+|about)(\?v=[0-9]+)?$/;
+const SAFE_STATIC_ASSETS = new Set(['/owner-bea.jpg']);
 
 // Safely resolve image URLs (keeps /uploads relative through proxy; blocks unsafe schemes)
 export function getImageUrl(path) {
@@ -40,6 +55,10 @@ export function getImageUrl(path) {
     return FALLBACK_IMAGE;
   }
   const cleanPath = path.trim();
+
+  if (SAFE_STATIC_ASSETS.has(cleanPath)) {
+    return cleanPath;
+  }
 
   // Convert Google Drive view/share links to direct HTTPS image URLs
   if (cleanPath.includes('drive.google.com')) {

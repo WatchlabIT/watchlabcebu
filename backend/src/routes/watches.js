@@ -202,10 +202,21 @@ router.post(
           .slice(0, MAX_UPLOAD_FILES);
         const finalImages = safeImages.length > 0 ? safeImages : [DEFAULT_FALLBACK_IMAGE];
 
+        const rawPrice = priceRes.value;
+        const origRes = parseBoundedNumber(item.original_price, { min: 0, max: 100000000 });
+        const itemOnSale = Boolean(
+          (item.is_on_sale === true || item.is_on_sale === 'true' || String(item.is_on_sale || '').toLowerCase() === 'yes') &&
+          origRes.ok &&
+          origRes.value !== undefined &&
+          origRes.value > rawPrice
+        );
+
         const w = dbOps.createWatch({
           name: nameRes.value,
           brand: brandRes.value,
-          price: priceRes.value,
+          price: rawPrice,
+          original_price: itemOnSale ? origRes.value : null,
+          is_on_sale: itemOnSale,
           stock: stockRes.value !== undefined ? stockRes.value : 1,
           condition,
           gender,
@@ -280,12 +291,23 @@ router.post('/watches', requireAdminAuth, csrfOriginCheck, upload.any(), async (
       return res.status(400).json({ error: `A maximum of ${MAX_UPLOAD_FILES} images is allowed per watch.` });
     }
 
+    const isOnSaleBool = req.body?.is_on_sale === true || req.body?.is_on_sale === 'true' || req.body?.is_on_sale === 1 || req.body?.is_on_sale === '1';
+    const originalPriceRes = parseBoundedNumber(req.body?.original_price, { min: 0, max: 100000000 });
+    if (!originalPriceRes.ok) {
+      return res.status(400).json({ error: 'Invalid Original Price.' });
+    }
+    if (isOnSaleBool && (originalPriceRes.value === undefined || originalPriceRes.value <= priceRes.value)) {
+      return res.status(400).json({ error: 'Original price must be higher than the sale price when marked On Sale.' });
+    }
+
     const isFeaturedBool = req.body?.is_featured === true || req.body?.is_featured === 'true' || req.body?.is_featured === 1;
 
     const newWatch = dbOps.createWatch({
       name: nameRes.value,
       brand: brandRes.value,
       price: priceRes.value,
+      original_price: isOnSaleBool ? originalPriceRes.value : null,
+      is_on_sale: isOnSaleBool,
       stock: stockRes.value,
       condition: conditionRes.value,
       gender: genderRes.ok && ALLOWED_GENDERS.has(genderRes.value) ? genderRes.value : 'Unisex',
@@ -368,6 +390,20 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
       return res.status(400).json({ error: `A maximum of ${MAX_UPLOAD_FILES} images is allowed per watch.` });
     }
 
+    const isOnSaleDefined = req.body?.is_on_sale !== undefined;
+    const isOnSaleBool = req.body?.is_on_sale === true || req.body?.is_on_sale === 'true' || req.body?.is_on_sale === 1 || req.body?.is_on_sale === '1';
+    const originalPriceRes = parseBoundedNumber(req.body?.original_price, { min: 0, max: 100000000 });
+    if (!originalPriceRes.ok) {
+      return res.status(400).json({ error: 'Invalid Original Price.' });
+    }
+
+    const effectivePrice = priceRes.value !== undefined ? priceRes.value : Number(existingWatch.price);
+    const effectiveOnSale = isOnSaleDefined ? isOnSaleBool : Boolean(existingWatch.is_on_sale);
+    const effectiveOriginal = originalPriceRes.value !== undefined ? originalPriceRes.value : existingWatch.original_price;
+    if (effectiveOnSale && (effectiveOriginal === undefined || effectiveOriginal === null || Number(effectiveOriginal) <= effectivePrice)) {
+      return res.status(400).json({ error: 'Original price must be higher than the sale price when marked On Sale.' });
+    }
+
     const isFeaturedDefined = req.body?.is_featured !== undefined;
     const isFeaturedBool = req.body?.is_featured === true || req.body?.is_featured === 'true' || req.body?.is_featured === 1;
 
@@ -375,6 +411,8 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
       name: nameRes.value || undefined,
       brand: brandRes.value || undefined,
       price: priceRes.value,
+      original_price: effectiveOnSale ? Number(effectiveOriginal) : null,
+      is_on_sale: effectiveOnSale,
       stock: stockRes.value,
       condition: conditionRes.value || undefined,
       gender: genderRes.value && ALLOWED_GENDERS.has(genderRes.value) ? genderRes.value : undefined,

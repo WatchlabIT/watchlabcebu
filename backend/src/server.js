@@ -17,6 +17,7 @@ const watchRoutes = require('./routes/watches');
 const transactionRoutes = require('./routes/transactions');
 const aiRoutes = require('./routes/ai');
 const mediaRoutes = require('./routes/media');
+const settingsRoutes = require('./routes/settings');
 
 const app = express();
 const PORT = process.env.PORT || 5005;
@@ -200,6 +201,7 @@ app.use('/api', (req, res, next) => {
 // Single canonical /api mount prefix (no duplicate unprefixed routes)
 app.use('/api/auth', authRoutes);
 app.use('/api', mediaRoutes);
+app.use('/api', settingsRoutes);
 app.use('/api', watchRoutes);
 app.use('/api', transactionRoutes);
 app.use('/api', aiRoutes);
