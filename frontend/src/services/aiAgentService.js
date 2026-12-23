@@ -13,12 +13,22 @@ function formatWatchLine(w) {
   return `• **${w.brand || 'Watch'} ${w.name}** — ${priceText}${cond} ${stockText} [WATCH_ID:${w.id}]`;
 }
 
+function getSocialHandleLabel(url, fallback) {
+  try {
+    const segs = new URL(url).pathname.split('/').filter(Boolean);
+    return segs[0] ? `@${segs[0].replace(/^@/, '')}` : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function buildContactSummary(about) {
   if (!about || typeof about !== 'object') {
     return 'No contact channels are currently listed in our store details.';
   }
   const lines = [];
   const phone = typeof about.phone === 'string' ? about.phone.trim() : '';
+  const phoneDigits = phone.replace(/[^\d+]/g, '');
   const waDigits = typeof about.whatsapp_number === 'string' ? about.whatsapp_number.replace(/\D/g, '') : '';
   const email = typeof about.contact_email === 'string' ? about.contact_email.trim() : '';
   const messenger = isSafeExternalUrl(about.messenger_url) ? about.messenger_url.trim() : '';
@@ -26,13 +36,13 @@ function buildContactSummary(about) {
   const instagram = isSafeExternalUrl(about.instagram_url) ? about.instagram_url.trim() : '';
   const tiktok = isSafeExternalUrl(about.tiktok_url) ? about.tiktok_url.trim() : '';
 
-  if (phone) lines.push(`• 📞 **Phone:** ${phone}`);
-  if (waDigits) lines.push(`• 📱 **WhatsApp:** +${waDigits} (https://wa.me/${waDigits})`);
-  if (email) lines.push(`• ✉️ **Email:** ${email}`);
-  if (messenger) lines.push(`• 💬 **Messenger:** ${messenger}`);
-  if (facebook) lines.push(`• 📘 **Facebook:** ${facebook}`);
-  if (instagram) lines.push(`• 📸 **Instagram:** ${instagram}`);
-  if (tiktok) lines.push(`• 🎵 **TikTok:** ${tiktok}`);
+  if (phone) lines.push(phoneDigits.length >= 5 ? `• 📞 **Phone:** [${phone}](tel:${phoneDigits})` : `• 📞 **Phone:** ${phone}`);
+  if (waDigits) lines.push(`• 📱 **WhatsApp:** [+${waDigits}](https://wa.me/${waDigits})`);
+  if (email) lines.push(`• ✉️ **Email:** [${email}](mailto:${email})`);
+  if (messenger) lines.push(`• 💬 **Messenger:** [Chat on Messenger](${messenger})`);
+  if (facebook) lines.push(`• 📘 **Facebook:** [Visit Facebook Page](${facebook})`);
+  if (instagram) lines.push(`• 📸 **Instagram:** [${getSocialHandleLabel(instagram, 'Open Instagram')}](${instagram})`);
+  if (tiktok) lines.push(`• 🎵 **TikTok:** [${getSocialHandleLabel(tiktok, 'Open TikTok')}](${tiktok})`);
 
   if (lines.length === 0) {
     return 'No contact channels are currently listed in our store details.';

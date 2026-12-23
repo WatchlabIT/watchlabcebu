@@ -5,7 +5,7 @@ import {
   ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2, MessageCircle
 } from 'lucide-react';
 import { fetchWatches, fetchManagedBrands, fetchAboutSettings } from '../utils/api';
-import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo } from '../utils/format';
+import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo, isSafeExternalUrl } from '../utils/format';
 import {
   sendAiAgentMessage,
   extractWatchCardsFromText
@@ -201,16 +201,55 @@ export default function FloatingAiAgent() {
     query: `Show all ${brand} watches in stock`
   }));
 
-  // Render text content formatted with bold syntax, headings, clean bullets, and safe table sanitization
+  const isSafeChatLink = (url) => {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (isSafeExternalUrl(trimmed)) return true;
+    if (/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(trimmed)) return true;
+    if (/^tel:[+\d]{5,20}$/.test(trimmed)) return true;
+    return false;
+  };
+
+  const getFriendlyLinkLabel = (url) => {
+    try {
+      const parsed = new URL(url);
+      const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+      const segs = parsed.pathname.split('/').filter(Boolean);
+      if (host === 'wa.me') return 'Open WhatsApp';
+      if (host === 'm.me') return 'Chat on Messenger';
+      if (host.includes('facebook.com')) return 'Visit Facebook Page';
+      if (host.includes('instagram.com')) return segs[0] ? `@${segs[0].replace(/^@/, '')}` : 'Open Instagram';
+      if (host.includes('tiktok.com')) return segs[0] ? `@${segs[0].replace(/^@/, '')}` : 'Open TikTok';
+      return host;
+    } catch {
+      return 'Open link';
+    }
+  };
+
+  // Render text content formatted with bold syntax, clickable hyperlinks, headings, clean bullets, and safe table sanitization
   const renderFormattedText = (text) => {
     if (!text) return null;
 
     // 1. Sanitize raw HTML linebreaks, non-breaking spaces, and strip [WATCH_ID:xxx] tags
-    const cleanText = text
+    const strippedText = text
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/\u202f/g, ' ')
       .replace(/\[WATCH_ID:\d+\]/g, '')
       .trim();
+
+    // Collapse raw HTTPS URLs into clickable markdown links so long ugly URLs never appear as plain text
+    const cleanText = strippedText
+      .replace(/(\+\d[\d\s-]*\d)\s*\(\s*(https:\/\/wa\.me\/[^\s)]+)\s*\)/gi, '[$1]($2)')
+      .replace(
+        /\[([^\]]+)\]\(([^)\s]+)\)|(https:\/\/[^\s)]+)/g,
+        (match, mdLabel, mdUrl, bareUrl) => {
+          if (mdLabel && mdUrl) return match;
+          if (!bareUrl) return match;
+          const trimmed = bareUrl.replace(/[.,;!?]+$/, '');
+          const trailing = bareUrl.slice(trimmed.length);
+          return `[${getFriendlyLinkLabel(trimmed)}](${trimmed})${trailing}`;
+        }
+      );
 
     // 2. Normalize and cleanly convert Markdown tables if any ever occur in text
     const rawLines = cleanText.split('\n');
@@ -253,17 +292,61 @@ export default function FloatingAiAgent() {
     const normalizedText = processedLines.join('\n');
     const paragraphs = normalizedText.split(/\n{2,}/);
 
+    const renderLinksAndText = (str, keyPrefix) => {
+      const linkRegex = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+      const nodes = [];
+      let lastIndex = 0;
+      let match;
+      let idx = 0;
+
+      while ((match = linkRegex.exec(str)) !== null) {
+        if (match.index > lastIndex) {
+          nodes.push(str.slice(lastIndex, match.index));
+        }
+        const label = match[1];
+        const rawHref = match[2];
+        if (isSafeChatLink(rawHref)) {
+          const isHttps = rawHref.toLowerCase().startsWith('https://');
+          nodes.push(
+            <a
+              key={`${keyPrefix}-lnk-${idx++}`}
+              href={rawHref}
+              target={isHttps ? '_blank' : undefined}
+              rel={isHttps ? 'noopener noreferrer' : undefined}
+              style={{
+                color: 'var(--maroon-primary)',
+                fontWeight: 700,
+                textDecoration: 'underline',
+                textUnderlineOffset: '2px',
+                cursor: 'pointer'
+              }}
+            >
+              {label}
+            </a>
+          );
+        } else {
+          nodes.push(label);
+        }
+        lastIndex = linkRegex.lastIndex;
+      }
+
+      if (lastIndex < str.length) {
+        nodes.push(str.slice(lastIndex));
+      }
+      return nodes;
+    };
+
     const renderInline = (str) => {
       const parts = str.split(/(\*\*.*?\*\*)/g);
       return parts.map((part, partIdx) => {
         if (part.startsWith('**') && part.endsWith('**')) {
           return (
             <strong key={partIdx} style={{ fontWeight: 700, color: 'var(--maroon-primary)' }}>
-              {part.slice(2, -2)}
+              {renderLinksAndText(part.slice(2, -2), `b-${partIdx}`)}
             </strong>
           );
         }
-        return part;
+        return <React.Fragment key={partIdx}>{renderLinksAndText(part, `t-${partIdx}`)}</React.Fragment>;
       });
     };
 

@@ -59,6 +59,7 @@ function buildServerSystemInstruction(watches = [], brands = [], about = {}, tra
   // Build contact lines strictly from non-empty admin-configured fields
   const contactLines = [];
   const phone = sanitizePromptField(about?.phone, 40);
+  const phoneDigits = phone.replace(/[^\d+]/g, '').slice(0, 20);
   const whatsappDigits = typeof about?.whatsapp_number === 'string'
     ? about.whatsapp_number.replace(/\D/g, '').slice(0, 20)
     : '';
@@ -68,13 +69,22 @@ function buildServerSystemInstruction(watches = [], brands = [], about = {}, tra
   const instagramUrl = sanitizeSafeHttpsUrl(about?.instagram_url);
   const tiktokUrl = sanitizeSafeHttpsUrl(about?.tiktok_url);
 
-  if (phone) contactLines.push(`- Phone: ${phone}`);
-  if (whatsappDigits) contactLines.push(`- WhatsApp: +${whatsappDigits} (https://wa.me/${whatsappDigits})`);
-  if (contactEmail) contactLines.push(`- Email: ${contactEmail}`);
-  if (messengerUrl) contactLines.push(`- Messenger: ${messengerUrl}`);
-  if (facebookUrl) contactLines.push(`- Facebook: ${facebookUrl}`);
-  if (instagramUrl) contactLines.push(`- Instagram: ${instagramUrl}`);
-  if (tiktokUrl) contactLines.push(`- TikTok: ${tiktokUrl}`);
+  const getHandle = (url, fallback) => {
+    try {
+      const segs = new URL(url).pathname.split('/').filter(Boolean);
+      return segs[0] ? `@${segs[0].replace(/^@/, '')}` : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  if (phone) contactLines.push(phoneDigits.length >= 5 ? `- Phone: [${phone}](tel:${phoneDigits})` : `- Phone: ${phone}`);
+  if (whatsappDigits) contactLines.push(`- WhatsApp: [+${whatsappDigits}](https://wa.me/${whatsappDigits})`);
+  if (contactEmail) contactLines.push(`- Email: [${contactEmail}](mailto:${contactEmail})`);
+  if (messengerUrl) contactLines.push(`- Messenger: [Chat on Messenger](${messengerUrl})`);
+  if (facebookUrl) contactLines.push(`- Facebook: [Visit Facebook Page](${facebookUrl})`);
+  if (instagramUrl) contactLines.push(`- Instagram: [${getHandle(instagramUrl, 'Open Instagram')}](${instagramUrl})`);
+  if (tiktokUrl) contactLines.push(`- TikTok: [${getHandle(tiktokUrl, 'Open TikTok')}](${tiktokUrl})`);
 
   const descLimit = watches.length <= 40 ? 400 : 240;
   const catalogLines = watches.slice(0, MAX_WATCHES_IN_PROMPT).map((w, i) => {
@@ -152,7 +162,7 @@ FORMATTING RULES:
 - Keep answers neat, clear, and concise (under 180 words).
 - Format watch suggestions as a clean bullet list: • **Brand & Model** — ₱Price [WATCH_ID:id] followed by a concise 1-sentence summary using only its listed details.
 - Always include [WATCH_ID:id] when mentioning inventory watches so the storefront can display matching watch cards.
-- When mentioning contact info, copy phone numbers, WhatsApp numbers, emails, and HTTPS links verbatim from CONTACT CHANNELS above.
+- When sharing contact channels or links, ALWAYS format them as clickable markdown hyperlinks [Label](URL) copying the exact labels and URLs from CONTACT CHANNELS above. NEVER output raw https:// URLs in plain text.
 
 CURRENT INVENTORY (${watches.length} watches total):
 ${catalogText}${truncatedNote}
