@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { MapPin, CheckCircle2, MessageSquare, Instagram, Facebook } from 'lucide-react';
+import { MapPin, CheckCircle2, MessageSquare, Instagram, Facebook, Phone, Mail } from 'lucide-react';
 import ScrollReveal from '../components/ScrollReveal';
 import { fetchAboutSettings } from '../utils/api';
-import { getWhatsAppUrl, getMessengerUrl, getImageUrl } from '../utils/format';
+import { getWhatsAppUrl, getMessengerUrl, getImageUrl, isSafeExternalUrl } from '../utils/format';
 
 const DEFAULT_ABOUT = {
   title: 'About Watch Lab Cebu',
@@ -21,8 +21,16 @@ const DEFAULT_ABOUT = {
   ],
   schedule_note: 'Send us a message in advance to schedule a meetup.',
   owner_badge: 'MEET THE OWNER',
+  owner_name: 'Bea',
   owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
-  owner_image_url: '/owner-bea.jpg'
+  owner_image_url: '/owner-bea.jpg',
+  phone: '0943 665 2681',
+  whatsapp_number: '639436652681',
+  contact_email: '',
+  messenger_url: 'https://m.me/61571550718463',
+  facebook_url: 'https://www.facebook.com/p/Watch-Lab-Cebu-61571550718463/',
+  instagram_url: 'https://www.instagram.com/watchlab_cebu/',
+  tiktok_url: 'https://www.tiktok.com/@watchlab_cebu'
 };
 
 export default function AboutPage() {
@@ -36,10 +44,10 @@ export default function AboutPage() {
           setAbout({
             ...DEFAULT_ABOUT,
             ...res.about,
-            highlights: Array.isArray(res.about.highlights) && res.about.highlights.length > 0
+            highlights: Array.isArray(res.about.highlights)
               ? res.about.highlights
               : DEFAULT_ABOUT.highlights,
-            delivery_options: Array.isArray(res.about.delivery_options) && res.about.delivery_options.length > 0
+            delivery_options: Array.isArray(res.about.delivery_options)
               ? res.about.delivery_options
               : DEFAULT_ABOUT.delivery_options
           });
@@ -161,58 +169,96 @@ export default function AboutPage() {
                 </p>
               </div>
 
+              {/* Direct Contact Info (Phone / Email if configured) */}
+              {(about.phone || about.contact_email) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.88rem', color: 'rgba(255, 255, 255, 0.95)' }}>
+                  {about.phone && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                      <Phone size={15} /> {about.phone}
+                    </span>
+                  )}
+                  {about.contact_email && (
+                    <a
+                      href={`mailto:${about.contact_email}`}
+                      style={{ color: '#FFFFFF', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
+                    >
+                      <Mail size={15} /> {about.contact_email}
+                    </a>
+                  )}
+                </div>
+              )}
+
               {/* Contact Action Buttons */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '2px' }}>
-                <a
-                  href={getMessengerUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn"
-                  style={{
-                    flex: 1,
-                    minWidth: '150px',
-                    padding: '12px 18px',
-                    borderRadius: '16px',
-                    background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-                    color: '#FFFFFF',
-                    fontSize: '0.88rem',
-                    fontWeight: 700
-                  }}
-                >
-                  <MessageSquare size={16} /> Chat on Messenger
-                </a>
-                <a
-                  href={getWhatsAppUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-whatsapp"
-                  style={{
-                    flex: 1,
-                    minWidth: '150px',
-                    padding: '12px 18px',
-                    borderRadius: '16px',
-                    fontSize: '0.88rem',
-                    fontWeight: 700
-                  }}
-                >
-                  <MessageSquare size={16} /> WhatsApp Chat
-                </a>
-              </div>
+              {(() => {
+                const messengerLink = getMessengerUrl('', 0, about);
+                const whatsappLink = getWhatsAppUrl('', 0, about);
+                if (!messengerLink && !whatsappLink) return null;
+                return (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '2px' }}>
+                    {messengerLink && (
+                      <a
+                        href={messengerLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn"
+                        style={{
+                          flex: 1,
+                          minWidth: '150px',
+                          padding: '12px 18px',
+                          borderRadius: '16px',
+                          background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                          color: '#FFFFFF',
+                          fontSize: '0.88rem',
+                          fontWeight: 700
+                        }}
+                      >
+                        <MessageSquare size={16} /> Chat on Messenger
+                      </a>
+                    )}
+                    {whatsappLink && (
+                      <a
+                        href={whatsappLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-whatsapp"
+                        style={{
+                          flex: 1,
+                          minWidth: '150px',
+                          padding: '12px 18px',
+                          borderRadius: '16px',
+                          fontSize: '0.88rem',
+                          fontWeight: 700
+                        }}
+                      >
+                        <MessageSquare size={16} /> WhatsApp Chat
+                      </a>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Social Links */}
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '18px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.2)' }}>
-                <a href="https://www.instagram.com/watchlab_cebu/" target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255, 255, 255, 0.95)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600 }}>
-                  <Instagram size={15} color="#FFFFFF" /> Instagram
-                </a>
-                <a href="https://www.tiktok.com/@watchlab_cebu" target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255, 255, 255, 0.95)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600 }}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="#FFFFFF">
-                    <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 11-5.2-1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V5.9a6.34 6.34 0 00-1-.08 6.34 6.34 0 106.34 6.34V9.05a8.28 8.28 0 005.15 1.78V7.37a4.85 4.85 0 01-1.26-.68z" />
-                  </svg> TikTok
-                </a>
-                <a href="https://www.facebook.com/p/Watch-Lab-Cebu-61571550718463/" target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255, 255, 255, 0.95)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600 }}>
-                  <Facebook size={15} color="#FFFFFF" /> Facebook
-                </a>
-              </div>
+              {(isSafeExternalUrl(about.instagram_url) || isSafeExternalUrl(about.tiktok_url) || isSafeExternalUrl(about.facebook_url)) && (
+                <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '18px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.2)' }}>
+                  {isSafeExternalUrl(about.instagram_url) && (
+                    <a href={about.instagram_url} target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255, 255, 255, 0.95)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600 }}>
+                      <Instagram size={15} color="#FFFFFF" /> Instagram
+                    </a>
+                  )}
+                  {isSafeExternalUrl(about.tiktok_url) && (
+                    <a href={about.tiktok_url} target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255, 255, 255, 0.95)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600 }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="#FFFFFF">
+                        <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 11-5.2-1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V5.9a6.34 6.34 0 00-1-.08 6.34 6.34 0 106.34 6.34V9.05a8.28 8.28 0 005.15 1.78V7.37a4.85 4.85 0 01-1.26-.68z" />
+                      </svg> TikTok
+                    </a>
+                  )}
+                  {isSafeExternalUrl(about.facebook_url) && (
+                    <a href={about.facebook_url} target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255, 255, 255, 0.95)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600 }}>
+                      <Facebook size={15} color="#FFFFFF" /> Facebook
+                    </a>
+                  )}
+                </div>
+              )}
 
             </div>
           </div>

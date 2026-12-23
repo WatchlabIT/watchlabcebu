@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, ShieldCheck, AlertCircle } from 'lucide-react';
-import { fetchWatchById } from '../utils/api';
+import { fetchWatchById, fetchAboutSettings } from '../utils/api';
 import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from '../components/ProtectedImage';
 
@@ -9,28 +9,38 @@ export default function WatchDetailPage() {
   const { id } = useParams();
 
   const [watch, setWatch] = useState(null);
+  const [about, setAbout] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function load() {
       setLoading(true);
       try {
-        const res = await fetchWatchById(id);
+        const [res, aboutRes] = await Promise.all([
+          fetchWatchById(id),
+          fetchAboutSettings().catch(() => null)
+        ]);
+        if (!active) return;
         if (res && res.watch) {
           setWatch(res.watch);
           setSelectedImgIndex(0);
         } else {
           setError('Watch listing not found.');
         }
+        if (aboutRes && aboutRes.about) {
+          setAbout(aboutRes.about);
+        }
       } catch (err) {
-        setError('Failed to load watch details.');
+        if (active) setError('Failed to load watch details.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     load();
+    return () => { active = false; };
   }, [id]);
 
   if (loading) {
@@ -59,7 +69,8 @@ export default function WatchDetailPage() {
   }
 
   const isAvailable = watch.stock > 0;
-  const whatsappUrl = getWhatsAppUrl(watch.name, watch.price);
+  const whatsappUrl = getWhatsAppUrl(watch.name, watch.price, about);
+  const messengerUrl = getMessengerUrl(watch.name, watch.price, about);
   const sale = getSaleInfo(watch);
 
   return (
@@ -246,28 +257,45 @@ export default function WatchDetailPage() {
               </div>
             </div>
 
-            {/* Facebook Messenger Inquiry Button */}
-            <div style={{ marginBottom: '32px' }}>
-              <a
-                href={getMessengerUrl(watch.name, watch.price)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn"
-                style={{
-                  width: '100%',
-                  padding: '16px 24px',
-                  fontSize: '1.1rem',
-                  borderRadius: '30px',
-                  background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-                  color: '#FFFFFF'
-                }}
-              >
-                <MessageSquare size={22} /> Chat About This Watch on Messenger
-              </a>
-              <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '8px' }}>
-                Direct message Watch Lab Cebu on Facebook Messenger
+            {/* Contact Inquiry Buttons (strictly from admin-configured contact channels) */}
+            {(messengerUrl || whatsappUrl) && (
+              <div style={{ marginBottom: '32px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {messengerUrl && (
+                  <a
+                    href={messengerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                    style={{
+                      width: '100%',
+                      padding: '16px 24px',
+                      fontSize: '1.1rem',
+                      borderRadius: '30px',
+                      background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                      color: '#FFFFFF'
+                    }}
+                  >
+                    <MessageSquare size={22} /> Chat About This Watch on Messenger
+                  </a>
+                )}
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-whatsapp"
+                    style={{
+                      width: '100%',
+                      padding: '14px 24px',
+                      fontSize: '1rem',
+                      borderRadius: '30px'
+                    }}
+                  >
+                    <MessageSquare size={20} /> Inquire via WhatsApp
+                  </a>
+                )}
               </div>
-            </div>
+            )}
 
             {/* Specs & Description */}
             <div style={{ borderTop: '1px solid var(--border-glass)', paddingTop: '24px' }}>

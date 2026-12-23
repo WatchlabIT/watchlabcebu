@@ -1,10 +1,35 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Phone, MessageSquare, Instagram, Facebook, ShieldCheck, MapPin, ExternalLink } from 'lucide-react';
-import { getWhatsAppUrl } from '../utils/format';
+import { Phone, MessageSquare, Instagram, Facebook, ShieldCheck, MapPin, ExternalLink, Mail } from 'lucide-react';
+import { fetchAboutSettings } from '../utils/api';
+import { getWhatsAppUrl, isSafeExternalUrl } from '../utils/format';
 import WatchLabLogo from './WatchLabLogo';
 
 export default function Footer() {
+  const [about, setAbout] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchAboutSettings()
+      .then((res) => {
+        if (active && res && res.about) setAbout(res.about);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const locationText = about && about.location_title !== undefined
+    ? about.location_title
+    : 'Cebu City, Philippines';
+  const phoneText = about && about.phone !== undefined ? about.phone : '0943 665 2681';
+  const whatsappUrl = getWhatsAppUrl('', 0, about);
+  const whatsappDigits = about && about.whatsapp_number !== undefined
+    ? String(about.whatsapp_number || '').replace(/\D/g, '')
+    : '639436652681';
+  const emailText = about && about.contact_email ? about.contact_email.trim() : '';
+  const igUrl = about && about.instagram_url !== undefined ? about.instagram_url : 'https://www.instagram.com/watchlab_cebu/';
+  const ttUrl = about && about.tiktok_url !== undefined ? about.tiktok_url : 'https://www.tiktok.com/@watchlab_cebu';
+  const fbUrl = about && about.facebook_url !== undefined ? about.facebook_url : 'https://www.facebook.com/p/Watch-Lab-Cebu-61571550718463/';
   return (
     <footer style={{
       background: '#FFFFFF',
@@ -65,20 +90,34 @@ export default function Footer() {
               Contact & Location
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '0.9rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <MapPin size={18} color="var(--maroon-primary)" />
-                <span>Cebu City, Philippines</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Phone size={18} color="var(--maroon-primary)" />
-                <span>0943 665 2681</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <MessageSquare size={18} color="var(--maroon-primary)" />
-                <a href={getWhatsAppUrl()} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--maroon-primary)', textDecoration: 'none', fontWeight: 600 }}>
-                  WhatsApp (+639436652681)
-                </a>
-              </div>
+              {locationText && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <MapPin size={18} color="var(--maroon-primary)" />
+                  <span>{locationText}</span>
+                </div>
+              )}
+              {phoneText && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <Phone size={18} color="var(--maroon-primary)" />
+                  <span>{phoneText}</span>
+                </div>
+              )}
+              {emailText && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <Mail size={18} color="var(--maroon-primary)" />
+                  <a href={`mailto:${emailText}`} style={{ color: 'var(--maroon-primary)', textDecoration: 'none', fontWeight: 600 }}>
+                    {emailText}
+                  </a>
+                </div>
+              )}
+              {whatsappUrl && whatsappDigits && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <MessageSquare size={18} color="var(--maroon-primary)" />
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--maroon-primary)', textDecoration: 'none', fontWeight: 600 }}>
+                    WhatsApp (+{whatsappDigits})
+                  </a>
+                </div>
+              )}
             </div>
           </div>
 
@@ -88,36 +127,42 @@ export default function Footer() {
               Connect With Us
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <a
-                href="https://www.instagram.com/watchlab_cebu/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
-              >
-                <Instagram size={18} color="#E4405F" /> Instagram <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
-              </a>
-              <a
-                href="https://www.tiktok.com/@watchlab_cebu"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#EE1D52' }}>
-                  <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 11-5.2-1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V5.9a6.34 6.34 0 00-1-.08 6.34 6.34 0 106.34 6.34V9.05a8.28 8.28 0 005.15 1.78V7.37a4.85 4.85 0 01-1.26-.68z" />
-                </svg>
-                TikTok <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
-              </a>
-              <a
-                href="https://www.facebook.com/p/Watch-Lab-Cebu-61571550718463/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
-              >
-                <Facebook size={18} color="#1877F2" /> Facebook <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
-              </a>
+              {isSafeExternalUrl(igUrl) && (
+                <a
+                  href={igUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
+                >
+                  <Instagram size={18} color="#E4405F" /> Instagram <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+                </a>
+              )}
+              {isSafeExternalUrl(ttUrl) && (
+                <a
+                  href={ttUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#EE1D52' }}>
+                    <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 11-5.2-1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V5.9a6.34 6.34 0 00-1-.08 6.34 6.34 0 106.34 6.34V9.05a8.28 8.28 0 005.15 1.78V7.37a4.85 4.85 0 01-1.26-.68z" />
+                  </svg>
+                  TikTok <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+                </a>
+              )}
+              {isSafeExternalUrl(fbUrl) && (
+                <a
+                  href={fbUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
+                >
+                  <Facebook size={18} color="#1877F2" /> Facebook <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+                </a>
+              )}
             </div>
           </div>
         </div>

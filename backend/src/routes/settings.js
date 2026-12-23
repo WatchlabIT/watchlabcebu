@@ -55,6 +55,24 @@ function parseStringListInput(raw, { maxItems = MAX_LIST_ITEMS, maxLen = 160 } =
   return cleaned;
 }
 
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SAFE_PHONE_CHARS_RE = /^[+\d()\s.-]*$/;
+
+function parseOptionalHttpsUrl(raw, maxLen = 300) {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'string') return { ok: false, value: '' };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  if (trimmed.length > maxLen) return { ok: false, value: '' };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return { ok: false, value: '' };
+    return { ok: true, value: parsed.toString() };
+  } catch {
+    return { ok: false, value: '' };
+  }
+}
+
 // GET /api/settings/brands - Public list of managed brands
 router.get('/settings/brands', (req, res) => {
   try {
@@ -134,10 +152,30 @@ router.put('/settings/about', requireAdminAuth, csrfOriginCheck, upload.single('
     const locationRes = parseBoundedString(req.body?.location_title, { maxLen: 220 });
     const scheduleRes = parseBoundedString(req.body?.schedule_note, { maxLen: 260 });
     const badgeRes = parseBoundedString(req.body?.owner_badge, { maxLen: 60 });
+    const ownerNameRes = parseBoundedString(req.body?.owner_name, { maxLen: 80 });
     const bioRes = parseBoundedString(req.body?.owner_bio, { maxLen: 1500 });
+    const phoneRes = parseBoundedString(req.body?.phone, { maxLen: 40 });
+    const whatsappRes = parseBoundedString(req.body?.whatsapp_number, { maxLen: 30 });
+    const emailRes = parseBoundedString(req.body?.contact_email, { maxLen: 160 });
+    const messengerRes = parseOptionalHttpsUrl(req.body?.messenger_url);
+    const facebookRes = parseOptionalHttpsUrl(req.body?.facebook_url);
+    const instagramRes = parseOptionalHttpsUrl(req.body?.instagram_url);
+    const tiktokRes = parseOptionalHttpsUrl(req.body?.tiktok_url);
 
-    if (!titleRes.ok || !locationRes.ok || !scheduleRes.ok || !badgeRes.ok || !bioRes.ok) {
+    if (!titleRes.ok || !locationRes.ok || !scheduleRes.ok || !badgeRes.ok || !ownerNameRes.ok || !bioRes.ok) {
       return res.status(400).json({ error: 'One or more About page text fields are invalid or too long.' });
+    }
+    if (!phoneRes.ok || (phoneRes.value && !SAFE_PHONE_CHARS_RE.test(phoneRes.value))) {
+      return res.status(400).json({ error: 'Invalid phone number format.' });
+    }
+    if (!whatsappRes.ok || (whatsappRes.value && !SAFE_PHONE_CHARS_RE.test(whatsappRes.value))) {
+      return res.status(400).json({ error: 'Invalid WhatsApp number format.' });
+    }
+    if (!emailRes.ok || (emailRes.value && !SIMPLE_EMAIL_RE.test(emailRes.value))) {
+      return res.status(400).json({ error: 'Invalid contact email address.' });
+    }
+    if (!messengerRes.ok || !facebookRes.ok || !instagramRes.ok || !tiktokRes.ok) {
+      return res.status(400).json({ error: 'Social and Messenger links must start with https:// (or be left empty).' });
     }
 
     const updates = {};
@@ -145,7 +183,15 @@ router.put('/settings/about', requireAdminAuth, csrfOriginCheck, upload.single('
     if (locationRes.value !== undefined) updates.location_title = locationRes.value;
     if (scheduleRes.value !== undefined) updates.schedule_note = scheduleRes.value;
     if (badgeRes.value !== undefined) updates.owner_badge = badgeRes.value || 'MEET THE OWNER';
+    if (ownerNameRes.value !== undefined) updates.owner_name = ownerNameRes.value;
     if (bioRes.value !== undefined) updates.owner_bio = bioRes.value;
+    if (phoneRes.value !== undefined) updates.phone = phoneRes.value;
+    if (whatsappRes.value !== undefined) updates.whatsapp_number = whatsappRes.value.replace(/\D/g, '');
+    if (emailRes.value !== undefined) updates.contact_email = emailRes.value;
+    if (messengerRes.value !== undefined) updates.messenger_url = messengerRes.value;
+    if (facebookRes.value !== undefined) updates.facebook_url = facebookRes.value;
+    if (instagramRes.value !== undefined) updates.instagram_url = instagramRes.value;
+    if (tiktokRes.value !== undefined) updates.tiktok_url = tiktokRes.value;
 
     if (req.body?.highlights !== undefined) {
       const highlights = parseStringListInput(req.body.highlights, { maxItems: 10, maxLen: 120 });

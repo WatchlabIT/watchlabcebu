@@ -4,7 +4,7 @@ import {
   MessageSquare, X, Bot, Sparkles, Send, Trash2,
   ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2, MessageCircle
 } from 'lucide-react';
-import { fetchWatches, fetchManagedBrands } from '../utils/api';
+import { fetchWatches, fetchManagedBrands, fetchAboutSettings } from '../utils/api';
 import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo } from '../utils/format';
 import {
   sendAiAgentMessage,
@@ -18,7 +18,8 @@ export default function FloatingAiAgent() {
   const [isTooltipClosing, setIsTooltipClosing] = useState(false);
 
   const [watches, setWatches] = useState([]);
-  const [managedBrands, setManagedBrands] = useState(['Seiko', 'Tissot', 'Omega', 'Tag Heuer']);
+  const [managedBrands, setManagedBrands] = useState([]);
+  const [about, setAbout] = useState(null);
   const [loadingWatches, setLoadingWatches] = useState(false);
 
   const [messages, setMessages] = useState([]);
@@ -28,21 +29,25 @@ export default function FloatingAiAgent() {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Load catalog on mount
+  // Load live catalog, managed brands, and admin-configured About/contact details on mount
   useEffect(() => {
     let isMounted = true;
     async function loadCatalog() {
       setLoadingWatches(true);
       try {
-        const [res, brandsRes] = await Promise.all([
+        const [res, brandsRes, aboutRes] = await Promise.all([
           fetchWatches(),
-          fetchManagedBrands().catch(() => null)
+          fetchManagedBrands().catch(() => null),
+          fetchAboutSettings().catch(() => null)
         ]);
         if (isMounted && res && Array.isArray(res.watches)) {
           setWatches(res.watches);
         }
         if (isMounted && brandsRes && Array.isArray(brandsRes.brands) && brandsRes.brands.length > 0) {
           setManagedBrands(brandsRes.brands);
+        }
+        if (isMounted && aboutRes && aboutRes.about) {
+          setAbout(aboutRes.about);
         }
       } catch (err) {
         console.warn('Failed to load watches for AI Agent context:', err);
@@ -154,7 +159,9 @@ export default function FloatingAiAgent() {
       const response = await sendAiAgentMessage({
         userMessage: messageText.trim(),
         history: historyForApi,
-        watches
+        watches,
+        brands: managedBrands,
+        about
       });
 
       const assistantMsg = {
@@ -686,23 +693,30 @@ export default function FloatingAiAgent() {
                             >
                               View <ChevronRight size={12} />
                             </button>
-                            <a
-                              href={getWhatsAppUrl(w.name, w.price)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                background: '#25D366',
-                                color: '#FFFFFF',
-                                borderRadius: '14px',
-                                padding: '5px 8px',
-                                fontSize: '0.68rem',
-                                fontWeight: 700,
-                                textDecoration: 'none',
-                                textAlign: 'center'
-                              }}
-                            >
-                              Inquire
-                            </a>
+                            {(() => {
+                              const waUrl = getWhatsAppUrl(w.name, w.price, about);
+                              const fallbackUrl = waUrl || getMessengerUrl(w.name, w.price, about);
+                              if (!fallbackUrl) return null;
+                              return (
+                                <a
+                                  href={fallbackUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    background: waUrl ? '#25D366' : '#0084FF',
+                                    color: '#FFFFFF',
+                                    borderRadius: '14px',
+                                    padding: '5px 8px',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    textDecoration: 'none',
+                                    textAlign: 'center'
+                                  }}
+                                >
+                                  Inquire
+                                </a>
+                              );
+                            })()}
                           </div>
                         </div>
                       ))}
@@ -811,34 +825,45 @@ export default function FloatingAiAgent() {
               </button>
             </div>
 
-            {/* Direct Human Fallback Links */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '12px',
-              fontSize: '0.72rem',
-              color: 'var(--text-muted)'
-            }}>
-              <span>Prefer human concierge?</span>
-              <a
-                href={getMessengerUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ color: '#0084FF', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-              >
-                <MessageCircle size={12} /> Messenger
-              </a>
-              <span>•</span>
-              <a
-                href={getWhatsAppUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ color: '#25D366', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-              >
-                <MessageSquare size={12} /> WhatsApp
-              </a>
-            </div>
+            {/* Direct Human Fallback Links (strictly from admin About/contact settings) */}
+            {(() => {
+              const messengerLink = getMessengerUrl('', 0, about);
+              const whatsappLink = getWhatsAppUrl('', 0, about);
+              if (!messengerLink && !whatsappLink) return null;
+              return (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '12px',
+                  fontSize: '0.72rem',
+                  color: 'var(--text-muted)'
+                }}>
+                  <span>Prefer human concierge?</span>
+                  {messengerLink && (
+                    <a
+                      href={messengerLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: '#0084FF', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                    >
+                      <MessageCircle size={12} /> Messenger
+                    </a>
+                  )}
+                  {messengerLink && whatsappLink && <span>•</span>}
+                  {whatsappLink && (
+                    <a
+                      href={whatsappLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: '#25D366', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                    >
+                      <MessageSquare size={12} /> WhatsApp
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

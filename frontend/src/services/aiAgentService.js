@@ -1,123 +1,216 @@
-import { formatPrice } from '../utils/format';
+import { formatPrice, getSaleInfo, isSafeExternalUrl } from '../utils/format';
+
+function formatWatchLine(w) {
+  const sale = getSaleInfo(w);
+  const priceText = sale.isOnSale
+    ? `${formatPrice(w.price)} (ON SALE, was ${formatPrice(sale.originalPrice)})`
+    : formatPrice(w.price);
+  const cond = w.condition ? ` (${w.condition})` : '';
+  const stockNum = Number(w.stock);
+  const stockText = Number.isFinite(stockNum) && stockNum > 0
+    ? `✅ In Stock (${stockNum})`
+    : '❌ Sold Out';
+  return `• **${w.brand || 'Watch'} ${w.name}** — ${priceText}${cond} ${stockText} [WATCH_ID:${w.id}]`;
+}
+
+function buildContactSummary(about) {
+  if (!about || typeof about !== 'object') {
+    return 'No contact channels are currently listed in our store details.';
+  }
+  const lines = [];
+  const phone = typeof about.phone === 'string' ? about.phone.trim() : '';
+  const waDigits = typeof about.whatsapp_number === 'string' ? about.whatsapp_number.replace(/\D/g, '') : '';
+  const email = typeof about.contact_email === 'string' ? about.contact_email.trim() : '';
+  const messenger = isSafeExternalUrl(about.messenger_url) ? about.messenger_url.trim() : '';
+  const facebook = isSafeExternalUrl(about.facebook_url) ? about.facebook_url.trim() : '';
+  const instagram = isSafeExternalUrl(about.instagram_url) ? about.instagram_url.trim() : '';
+  const tiktok = isSafeExternalUrl(about.tiktok_url) ? about.tiktok_url.trim() : '';
+
+  if (phone) lines.push(`• 📞 **Phone:** ${phone}`);
+  if (waDigits) lines.push(`• 📱 **WhatsApp:** +${waDigits} (https://wa.me/${waDigits})`);
+  if (email) lines.push(`• ✉️ **Email:** ${email}`);
+  if (messenger) lines.push(`• 💬 **Messenger:** ${messenger}`);
+  if (facebook) lines.push(`• 📘 **Facebook:** ${facebook}`);
+  if (instagram) lines.push(`• 📸 **Instagram:** ${instagram}`);
+  if (tiktok) lines.push(`• 🎵 **TikTok:** ${tiktok}`);
+
+  if (lines.length === 0) {
+    return 'No contact channels are currently listed in our store details.';
+  }
+  return lines.join('\n');
+}
+
+function getOwnerLabel(about) {
+  const ownerName = about && typeof about.owner_name === 'string' ? about.owner_name.trim() : '';
+  return ownerName ? `**${ownerName}**` : 'the owner';
+}
 
 /**
- * Smart Catalog Fallback — answers questions using live watch inventory data
- * if the backend Groq AI proxy is temporarily unreachable or rate-limited.
+ * Smart Catalog Fallback — answers questions strictly from live admin-configured
+ * watches, brands, and About/contact settings if the backend AI proxy is unavailable.
  */
-function generateFallbackResponse(userMessage, watches = []) {
+function generateFallbackResponse(userMessage, watches = [], { brands = [], about = null } = {}) {
   const query = userMessage.toLowerCase().trim();
+  const ownerLabel = getOwnerLabel(about);
+  const storeTitle = (about && typeof about.title === 'string' && about.title.trim())
+    ? about.title.trim()
+    : 'Watch Lab Cebu';
 
-  const brandMap = {
-    seiko: watches.filter(w => w.brand?.toLowerCase().includes('seiko')),
-    tissot: watches.filter(w => w.brand?.toLowerCase().includes('tissot')),
-    omega: watches.filter(w => w.brand?.toLowerCase().includes('omega')),
-    'tag heuer': watches.filter(w => w.brand?.toLowerCase().includes('tag')),
-    tag: watches.filter(w => w.brand?.toLowerCase().includes('tag'))
-  };
-
-  for (const [keyword, matched] of Object.entries(brandMap)) {
-    if (query.includes(keyword)) {
-      if (matched.length > 0) {
-        return `Here are our **${matched[0].brand}** watches currently available:\n\n` +
-          matched.map(w => `• **${w.name}** — ${formatPrice(w.price)} (${w.condition || 'Pre-Owned'}) ${Number(w.stock) > 0 ? '✅ In Stock' : '❌ Sold Out'} [WATCH_ID:${w.id}]`).join('\n') +
-          `\n\nInterested? Contact **Bea** on WhatsApp or Messenger to inquire!`;
+  // Dynamic brand list combining admin-managed brands and any brands present in inventory
+  const brandSet = new Set();
+  const allBrands = [];
+  for (const b of [...brands, ...watches.map((w) => w?.brand)]) {
+    if (typeof b === 'string' && b.trim()) {
+      const key = b.trim().toLowerCase();
+      if (!brandSet.has(key)) {
+        brandSet.add(key);
+        allBrands.push(b.trim());
       }
-      return `We currently don't have any ${keyword.charAt(0).toUpperCase() + keyword.slice(1)} watches in stock right now. You can reach **Bea** on WhatsApp or Messenger to request custom sourcing!`;
     }
+  }
+
+  for (const brandName of allBrands) {
+    const bLower = brandName.toLowerCase();
+    const shortTag = bLower === 'tag heuer' ? 'tag' : null;
+    if (query.includes(bLower) || (shortTag && /\btag\b/.test(query))) {
+      const matched = watches.filter((w) => w.brand?.toLowerCase() === bLower);
+      if (matched.length > 0) {
+        return `Here are our **${brandName}** watches in the catalog:\n\n` +
+          matched.map(formatWatchLine).join('\n') +
+          `\n\nReach out to ${ownerLabel} using our listed contact channels to inquire!`;
+      }
+      return `We currently don't have any **${brandName}** watches listed right now. Contact ${ownerLabel} to ask about availability.`;
+    }
+  }
+
+  if (query.includes('sale') || query.includes('discount') || query.includes('promo')) {
+    const onSale = watches.filter((w) => getSaleInfo(w).isOnSale);
+    if (onSale.length > 0) {
+      return `Here are our watches currently **on sale**:\n\n` +
+        onSale.map(formatWatchLine).join('\n');
+    }
+    return `We don't have any watches marked on sale right now.`;
   }
 
   if (query.includes('cheap') || query.includes('affordable') || query.includes('budget') || query.includes('lowest') || query.includes('cheapest')) {
     const sorted = [...watches].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
     if (sorted.length > 0) {
-      return `Here are our most affordable watches starting from ${formatPrice(sorted[0].price)}:\n\n` +
-        sorted.slice(0, 4).map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} (${w.condition || 'Pre-Owned'}) [WATCH_ID:${w.id}]`).join('\n');
+      return `Here are our lowest-priced watches starting from ${formatPrice(sorted[0].price)}:\n\n` +
+        sorted.slice(0, 4).map(formatWatchLine).join('\n');
     }
   }
 
   if (query.includes('expensive') || query.includes('premium') || query.includes('luxury') || query.includes('highest') || query.includes('most expensive') || query.includes('top')) {
     const sorted = [...watches].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
     if (sorted.length > 0) {
-      return `Our top timepieces by value:\n\n` +
-        sorted.slice(0, 4).map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} (${w.condition || 'Pre-Owned'}) [WATCH_ID:${w.id}]`).join('\n');
+      return `Our highest-priced listings:\n\n` +
+        sorted.slice(0, 4).map(formatWatchLine).join('\n');
     }
   }
 
   if (query.includes('brand new') || query.includes('new watch')) {
-    const brandNew = watches.filter(w => w.condition?.toLowerCase().includes('brand') || w.condition?.toLowerCase().includes('new'));
+    const brandNew = watches.filter((w) => w.condition?.toLowerCase().includes('brand') || w.condition?.toLowerCase().includes('new'));
     if (brandNew.length > 0) {
       return `Here are our **Brand New** watches:\n\n` +
-        brandNew.map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} [WATCH_ID:${w.id}]`).join('\n');
+        brandNew.map(formatWatchLine).join('\n');
     }
-    return `We don't currently have Brand New watches listed, but new arrivals come in regularly! Contact **Bea** to be notified.`;
+    return `We don't currently have Brand New watches listed. Contact ${ownerLabel} for updates.`;
   }
 
   if (query.includes('pre-owned') || query.includes('pre owned') || query.includes('second hand') || query.includes('used')) {
-    const preOwned = watches.filter(w => w.condition?.toLowerCase().includes('pre'));
+    const preOwned = watches.filter((w) => w.condition?.toLowerCase().includes('pre'));
     if (preOwned.length > 0) {
-      return `Here are our **Pre-Owned** watches in excellent condition:\n\n` +
-        preOwned.map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} [WATCH_ID:${w.id}]`).join('\n');
+      return `Here are our **Pre-Owned** watches:\n\n` +
+        preOwned.map(formatWatchLine).join('\n');
     }
+    return `We don't currently have Pre-Owned watches listed right now.`;
   }
 
   if (query.includes('in stock') || query.includes('available') || query.includes('stock')) {
-    const inStock = watches.filter(w => Number(w.stock || 0) > 0);
+    const inStock = watches.filter((w) => Number(w.stock || 0) > 0);
     if (inStock.length > 0) {
-      return `We have **${inStock.length} watches** currently in stock:\n\n` +
-        inStock.slice(0, 5).map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} ✅ [WATCH_ID:${w.id}]`).join('\n') +
-        (inStock.length > 5 ? `\n\n...and ${inStock.length - 5} more! View the full Collection page.` : '');
+      return `We have **${inStock.length} watch${inStock.length === 1 ? '' : 'es'}** currently in stock:\n\n` +
+        inStock.slice(0, 5).map(formatWatchLine).join('\n') +
+        (inStock.length > 5 ? `\n\n...and ${inStock.length - 5} more on the Collection page.` : '');
     }
+    return `No watches are currently marked in stock. Contact ${ownerLabel} for upcoming listings.`;
   }
 
-  if (query.includes('location') || query.includes('where') || query.includes('cebu') || query.includes('meetup') || query.includes('meet') || query.includes('address')) {
-    return `📍 We are located at **Gorordo Avenue, Cebu City**.\n\n**Delivery Options:**\n• Meetups within Cebu City (send a message in advance to schedule)\n• Local delivery via Maxim / Angkas\n• Worldwide shipping via LBC and DHL Express\n\nContact **Bea** on WhatsApp or Messenger to schedule a meetup!`;
+  if (query.includes('contact') || query.includes('owner') || query.includes('message') || query.includes('whatsapp') || query.includes('messenger') || query.includes('phone') || query.includes('number') || query.includes('email') || query.includes('instagram') || query.includes('facebook') || query.includes('tiktok') || query.includes('reach')) {
+    const bio = about && typeof about.owner_bio === 'string' && about.owner_bio.trim()
+      ? `\n\n${about.owner_bio.trim()}`
+      : '';
+    return `Here is how to reach ${ownerLabel}:\n\n${buildContactSummary(about)}${bio}`;
   }
 
-  if (query.includes('contact') || query.includes('bea') || query.includes('owner') || query.includes('message') || query.includes('whatsapp') || query.includes('messenger')) {
-    return `You can reach **Bea** (Founder of WatchLab Cebu) directly:\n\n• 💬 **Facebook Messenger** — facebook.com/p/Watch-Lab-Cebu-61571550718463\n• 📱 **WhatsApp** — available for inquiries and meetup scheduling\n\nShe's very responsive and will help you find the right watch! 😊`;
+  if (query.includes('location') || query.includes('where') || query.includes('meetup') || query.includes('meet') || query.includes('address') || query.includes('ship') || query.includes('deliver') || query.includes('nationwide') || query.includes('province')) {
+    const loc = about && typeof about.location_title === 'string' && about.location_title.trim()
+      ? `📍 **${about.location_title.trim()}**`
+      : '📍 Location is not currently specified in our store details.';
+    const deliveryList = about && Array.isArray(about.delivery_options)
+      ? about.delivery_options.map((d) => String(d || '').trim()).filter(Boolean)
+      : [];
+    const deliveryBlock = deliveryList.length > 0
+      ? `\n\n**Delivery & Shipping Options:**\n` + deliveryList.map((d) => `• ${d}`).join('\n')
+      : '';
+    const note = about && typeof about.schedule_note === 'string' && about.schedule_note.trim()
+      ? `\n\n${about.schedule_note.trim()}`
+      : '';
+    return `${loc}${deliveryBlock}${note}\n\n${buildContactSummary(about)}`;
+  }
+
+  if (query.includes('warranty') || query.includes('authentic') || query.includes('legit') || query.includes('original') || query.includes('genuine') || query.includes('dti') || query.includes('about')) {
+    const highlights = about && Array.isArray(about.highlights)
+      ? about.highlights.map((h) => String(h || '').trim()).filter(Boolean)
+      : [];
+    if (highlights.length > 0) {
+      return `**${storeTitle}** highlights:\n\n` +
+        highlights.map((h) => `• ${h}`).join('\n') +
+        `\n\nReach out to ${ownerLabel} via:\n${buildContactSummary(about)}`;
+    }
+    return `Please contact ${ownerLabel} directly for authenticity and warranty details:\n\n${buildContactSummary(about)}`;
   }
 
   if (query.includes('price') || query.includes('cost') || query.includes('how much') || query.includes('peso') || query.includes('₱')) {
     const sorted = [...watches].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
     if (sorted.length > 0) {
-      return `Our watches range from **${formatPrice(sorted[0].price)}** to **${formatPrice(sorted[sorted.length - 1].price)}**.\n\nHere's a sample of our current listings:\n\n` +
-        sorted.slice(0, 4).map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} (${w.condition || 'Pre-Owned'}) [WATCH_ID:${w.id}]`).join('\n');
+      return `Our listed watches range from **${formatPrice(sorted[0].price)}** to **${formatPrice(sorted[sorted.length - 1].price)}**:\n\n` +
+        sorted.slice(0, 4).map(formatWatchLine).join('\n');
     }
   }
 
   if (query.includes('show') || query.includes('all watches') || query.includes('catalog') || query.includes('list') || query.includes('what do you have') || query.includes('collection')) {
     if (watches.length > 0) {
-      return `Here's our current WatchLab Cebu collection (${watches.length} watches):\n\n` +
-        watches.slice(0, 6).map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} (${w.condition || 'Pre-Owned'}) ${Number(w.stock) > 0 ? '✅' : '❌'} [WATCH_ID:${w.id}]`).join('\n') +
-        (watches.length > 6 ? `\n\n...and ${watches.length - 6} more! View the full catalog on the **Collection** page.` : '');
+      return `Here are watches from our current catalog (${watches.length} total):\n\n` +
+        watches.slice(0, 6).map(formatWatchLine).join('\n') +
+        (watches.length > 6 ? `\n\n...and ${watches.length - 6} more on the **Collection** page.` : '');
     }
   }
 
-  if (query.includes('warranty') || query.includes('authentic') || query.includes('legit') || query.includes('original') || query.includes('genuine') || query.includes('dti')) {
-    return `✅ **100% Guaranteed Authentic** — All our watches are verified genuine timepieces.\n\n• **Warranty Included** on eligible pieces\n• **DTI Registered** business\n• **300+ Watches Sold** with trusted customer satisfaction\n\nYou can shop with full confidence at WatchLab Cebu! 🎉`;
-  }
-
-  if (query.includes('ship') || query.includes('deliver') || query.includes('lbc') || query.includes('dhl') || query.includes('nationwide') || query.includes('province')) {
-    return `📦 **We ship nationwide and worldwide!**\n\n• 🏍️ Local delivery via **Maxim / Angkas** (within Cebu City)\n• 📦 Nationwide shipping via **LBC**\n• 🌍 International shipping via **DHL Express**\n\nContact Bea on WhatsApp or Messenger to arrange shipping for your order!`;
-  }
-
-  const matches = watches.filter(w => {
-    const searchIn = `${w.brand} ${w.name} ${w.description}`.toLowerCase();
-    const words = query.split(/\s+/).filter(word => word.length > 2);
-    return words.some(word => searchIn.includes(word));
+  const matches = watches.filter((w) => {
+    const searchIn = `${w.brand || ''} ${w.name || ''} ${w.description || ''} ${w.condition || ''} ${w.gender || ''}`.toLowerCase();
+    const words = query.split(/\s+/).filter((word) => word.length > 2);
+    return words.some((word) => searchIn.includes(word));
   });
   if (matches.length > 0) {
-    return `Here are WatchLab Cebu watches matching your search:\n\n` +
-      matches.slice(0, 5).map(w => `• **${w.brand} ${w.name}** — ${formatPrice(w.price)} (${w.condition || 'Pre-Owned'}) [WATCH_ID:${w.id}]`).join('\n');
+    return `Here are watches matching your search:\n\n` +
+      matches.slice(0, 5).map((w) => {
+        const desc = typeof w.description === 'string' && w.description.trim()
+          ? `\n  ${w.description.trim().slice(0, 160)}`
+          : '';
+        return `${formatWatchLine(w)}${desc}`;
+      }).join('\n');
   }
 
-  return `Hi there! 👋 I'm the **WatchLab Cebu AI Concierge**.\n\nWe currently have **${watches.length} watches** in our collection from top brands: **Seiko, Tissot, Omega, and Tag Heuer**.\n\nYou can ask me about:\n• 🔍 Specific brands or models\n• 💰 Pricing and budget ranges\n• ✅ Stock availability\n• 📍 Location and delivery options\n• 📞 How to contact Bea\n\nHow can I help you find your perfect timepiece today?`;
+  const brandsText = allBrands.length > 0 ? allBrands.join(', ') : 'our listed brands';
+  return `Hi! I'm the **${storeTitle} AI Concierge**.\n\nWe currently have **${watches.length} watch${watches.length === 1 ? '' : 'es'}** listed (${brandsText}).\n\nYou can ask me about:\n• Watch details, prices, sales & stock\n• Location & delivery options\n• Store highlights\n• How to contact ${ownerLabel}`;
 }
 
 /**
  * Calls the server-side AI proxy only (never exposes API keys in the browser
- * and lets the backend build the authoritative system prompt).
+ * and lets the backend build the authoritative system prompt from admin settings).
  */
-export async function sendAiAgentMessage({ userMessage, history, watches = [] }) {
+export async function sendAiAgentMessage({ userMessage, history, watches = [], brands = [], about = null }) {
   const safeMessage = String(userMessage || '').trim().slice(0, 1000);
   const updatedHistory = [...history.slice(-11), { role: 'user', content: safeMessage }]
     .map(m => ({
@@ -149,7 +242,7 @@ export async function sendAiAgentMessage({ userMessage, history, watches = [] })
     console.warn('Backend AI route unavailable, using local catalog search:', backendErr);
   }
 
-  const reply = generateFallbackResponse(safeMessage, watches);
+  const reply = generateFallbackResponse(safeMessage, watches, { brands, about });
   return { reply, hasApiKey: false };
 }
 

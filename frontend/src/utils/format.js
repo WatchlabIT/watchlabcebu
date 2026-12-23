@@ -6,27 +6,62 @@ export function formatPrice(price) {
   });
 }
 
-// WhatsApp direct chat URL generator (Bea's WhatsApp account: +639436652681)
-export function getWhatsAppUrl(watchName = '', price = 0) {
-  const phone = '639436652681';
+// Validate external HTTPS URLs safely (blocks javascript:, http:, data:, etc.)
+export function isSafeExternalUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('https://')) return false;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+// WhatsApp direct chat URL generator (reads admin-configured about settings when passed)
+export function getWhatsAppUrl(watchName = '', price = 0, about = null) {
+  const hasAbout = about && typeof about === 'object';
+  const rawPhone = hasAbout && about.whatsapp_number !== undefined
+    ? String(about.whatsapp_number || '')
+    : '639436652681';
+  const phone = rawPhone.replace(/\D/g, '');
+  if (!phone) return '';
   if (watchName) {
     const formattedPrice = formatPrice(price);
-    const message = `Hi Bea! I'm interested in the ${watchName} (${formattedPrice}). Is this still available?`;
+    const ownerName = hasAbout && typeof about.owner_name === 'string' && about.owner_name.trim()
+      ? about.owner_name.trim()
+      : '';
+    const greeting = ownerName ? `Hi ${ownerName}!` : 'Hi!';
+    const message = `${greeting} I'm interested in the ${watchName} (${formattedPrice}). Is this still available?`;
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
   }
   return `https://wa.me/${phone}`;
 }
 
-// Facebook Messenger URL generator
-export function getMessengerUrl(watchName = '', price = 0) {
-  const pageId = '61571550718463';
+// Facebook Messenger URL generator (reads admin-configured about settings when passed)
+export function getMessengerUrl(watchName = '', price = 0, about = null) {
+  const hasAbout = about && typeof about === 'object';
+  const rawBase = hasAbout && about.messenger_url !== undefined
+    ? String(about.messenger_url || '').trim()
+    : 'https://m.me/61571550718463';
+  if (!rawBase || !isSafeExternalUrl(rawBase)) return '';
+
   if (watchName) {
     const formattedPrice = formatPrice(price);
-    const message = `Hi Watch Lab Cebu! I'm interested in the ${watchName} (${formattedPrice}). Is this still available?`;
-    const encoded = encodeURIComponent(message);
-    return `https://m.me/${pageId}?text=${encoded}&ref=${encoded}`;
+    const message = `Hi! I'm interested in the ${watchName} (${formattedPrice}). Is this still available?`;
+    try {
+      const parsed = new URL(rawBase);
+      if (parsed.hostname === 'm.me' || parsed.hostname === 'www.m.me') {
+        parsed.searchParams.set('text', message);
+        parsed.searchParams.set('ref', message);
+        return parsed.toString();
+      }
+      return parsed.toString();
+    } catch {
+      return '';
+    }
   }
-  return `https://m.me/${pageId}`;
+  return rawBase;
 }
 
 // Compute normalized sale pricing info for a watch

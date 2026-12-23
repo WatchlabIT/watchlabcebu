@@ -24,8 +24,16 @@ const DEFAULT_ABOUT = {
   ],
   schedule_note: 'Send us a message in advance to schedule a meetup.',
   owner_badge: 'MEET THE OWNER',
+  owner_name: 'Bea',
   owner_bio: "Hi! I'm Bea, Founder of Watch Lab Cebu. Message us so we can help you find the right watch for you. Hope we get to meet soon!",
   owner_image_url: '/owner-bea.jpg',
+  phone: '0943 665 2681',
+  whatsapp_number: '639436652681',
+  contact_email: '',
+  messenger_url: 'https://m.me/61571550718463',
+  facebook_url: 'https://www.facebook.com/p/Watch-Lab-Cebu-61571550718463/',
+  instagram_url: 'https://www.instagram.com/watchlab_cebu/',
+  tiktok_url: 'https://www.tiktok.com/@watchlab_cebu',
   updated_at: null
 };
 
