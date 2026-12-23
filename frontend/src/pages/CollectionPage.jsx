@@ -6,13 +6,14 @@ import {
 } from 'lucide-react';
 import WatchCard from '../components/WatchCard';
 import ScrollReveal from '../components/ScrollReveal';
-import { fetchWatches, fetchManagedBrands } from '../utils/api';
+import { fetchWatches, fetchManagedBrands, fetchAboutSettings } from '../utils/api';
 
 export default function CollectionPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [watches, setWatches] = useState([]);
   const [managedBrands, setManagedBrands] = useState(['Seiko', 'Tissot', 'Omega', 'Tag Heuer']);
+  const [about, setAbout] = useState(null);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'list' : 'grid'));
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -62,13 +63,17 @@ export default function CollectionPage() {
     async function loadWatches() {
       setLoading(true);
       try {
-        const [res, brandsRes] = await Promise.all([
+        const [res, brandsRes, aboutRes] = await Promise.all([
           fetchWatches(),
-          fetchManagedBrands().catch(() => null)
+          fetchManagedBrands().catch(() => null),
+          fetchAboutSettings().catch(() => null)
         ]);
         setWatches(res.watches || []);
         if (brandsRes && Array.isArray(brandsRes.brands) && brandsRes.brands.length > 0) {
           setManagedBrands(brandsRes.brands);
+        }
+        if (aboutRes && aboutRes.about) {
+          setAbout(aboutRes.about);
         }
       } catch (err) {
         console.error('Error fetching collection:', err);
@@ -888,7 +893,7 @@ export default function CollectionPage() {
               >
                 {filteredWatches.map((watch, idx) => (
                   <ScrollReveal key={watch.id} animation="up" delay={(idx % 4) * 60}>
-                    <WatchCard watch={watch} viewMode={viewMode} />
+                    <WatchCard watch={watch} viewMode={viewMode} about={about} />
                   </ScrollReveal>
                 ))}
               </div>

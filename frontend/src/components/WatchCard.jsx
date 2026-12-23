@@ -4,10 +4,11 @@ import { MessageSquare, Eye } from 'lucide-react';
 import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from './ProtectedImage';
 
-export default function WatchCard({ watch, viewMode }) {
+export default function WatchCard({ watch, viewMode, about = null }) {
   const isAvailable = watch.stock > 0;
   const isList = viewMode === 'list';
   const sale = getSaleInfo(watch);
+  const messengerUrl = getMessengerUrl(watch.name, watch.price, about);
 
   return (
     <div className={`glass-card watch-card ${isList ? 'watch-card-list' : ''}`} style={{
@@ -154,7 +155,7 @@ export default function WatchCard({ watch, viewMode }) {
         {/* Action Buttons */}
         <div className="watch-card-actions" style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: messengerUrl ? '1fr 1fr' : '1fr',
           gap: '10px',
           marginTop: 'auto',
           paddingTop: isList ? '8px' : '12px',
@@ -168,21 +169,23 @@ export default function WatchCard({ watch, viewMode }) {
             <Eye size={15} /> Details
           </Link>
 
-          <a
-            href={getMessengerUrl(watch.name, watch.price)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn"
-            style={{
-              fontSize: '0.82rem',
-              padding: isList ? '8px 6px' : '10px 8px',
-              background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-              color: '#FFFFFF'
-            }}
-            title="Inquire about this watch on Facebook Messenger"
-          >
-            <MessageSquare size={15} /> Chat
-          </a>
+          {messengerUrl && (
+            <a
+              href={messengerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn"
+              style={{
+                fontSize: '0.82rem',
+                padding: isList ? '8px 6px' : '10px 8px',
+                background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                color: '#FFFFFF'
+              }}
+              title="Inquire about this watch on Facebook Messenger"
+            >
+              <MessageSquare size={15} /> Chat
+            </a>
+          )}
         </div>
       </div>
     </div>

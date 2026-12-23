@@ -4,7 +4,7 @@ import { ArrowRight, ShieldCheck, MessageSquare, Sparkles, MapPin, ChevronLeft, 
 import WatchCard from '../components/WatchCard';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
-import { fetchWatches, fetchTransactions } from '../utils/api';
+import { fetchWatches, fetchTransactions, fetchAboutSettings } from '../utils/api';
 import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo } from '../utils/format';
 
 export default function HomePage() {
@@ -15,6 +15,7 @@ export default function HomePage() {
   const [slideDirection, setSlideDirection] = useState('next');
   const [isPaused, setIsPaused] = useState(false);
   const [featuredTransactions, setFeaturedTransactions] = useState([]);
+  const [about, setAbout] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const highlightsScrollRef = useRef(null);
@@ -30,10 +31,14 @@ export default function HomePage() {
   useEffect(() => {
     async function load() {
       try {
-        const [allWatchesData, txData] = await Promise.all([
+        const [allWatchesData, txData, aboutData] = await Promise.all([
           fetchWatches(),
-          fetchTransactions()
+          fetchTransactions(),
+          fetchAboutSettings().catch(() => null)
         ]);
+        if (aboutData && aboutData.about) {
+          setAbout(aboutData.about);
+        }
 
         const watchesList = allWatchesData.watches || [];
         const sortedArrivals = [...watchesList]
@@ -180,20 +185,26 @@ export default function HomePage() {
                     View Collection <ArrowRight size={18} />
                   </Link>
 
-                  <a
-                    href={getMessengerUrl()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn"
-                    style={{
-                      padding: '14px 24px',
-                      fontSize: '1rem',
-                      background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-                      color: '#FFFFFF'
-                    }}
-                  >
-                    <MessageSquare size={18} /> Chat on Messenger
-                  </a>
+                  {(() => {
+                    const messengerUrl = getMessengerUrl('', 0, about);
+                    if (!messengerUrl) return null;
+                    return (
+                      <a
+                        href={messengerUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn"
+                        style={{
+                          padding: '14px 24px',
+                          fontSize: '1rem',
+                          background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                          color: '#FFFFFF'
+                        }}
+                      >
+                        <MessageSquare size={18} /> Chat on Messenger
+                      </a>
+                    );
+                  })()}
                 </div>
               </div>
             </ScrollReveal>
@@ -738,7 +749,7 @@ export default function HomePage() {
                   key={watch.id}
                   className="new-arrivals-grid-item"
                 >
-                  <WatchCard watch={watch} />
+                  <WatchCard watch={watch} about={about} />
                 </div>
               ))}
             </div>

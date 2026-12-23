@@ -180,6 +180,10 @@ export default function AdminDashboardPage() {
   const [aboutError, setAboutError] = useState(null);
   const [aboutSuccess, setAboutSuccess] = useState(null);
 
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactError, setContactError] = useState(null);
+  const [contactSuccess, setContactSuccess] = useState(null);
+
   const brandOptions = useMemo(() => [...managedBrands, 'Other'], [managedBrands]);
 
   // Close menus on outside click, Escape key, or scroll/resize
@@ -1025,15 +1029,7 @@ export default function AdminDashboardPage() {
       formData.append('location_title', aboutForm.location_title);
       formData.append('schedule_note', aboutForm.schedule_note);
       formData.append('owner_badge', aboutForm.owner_badge);
-      formData.append('owner_name', aboutForm.owner_name || '');
       formData.append('owner_bio', aboutForm.owner_bio);
-      formData.append('phone', aboutForm.phone || '');
-      formData.append('whatsapp_number', aboutForm.whatsapp_number || '');
-      formData.append('contact_email', aboutForm.contact_email || '');
-      formData.append('messenger_url', aboutForm.messenger_url || '');
-      formData.append('facebook_url', aboutForm.facebook_url || '');
-      formData.append('instagram_url', aboutForm.instagram_url || '');
-      formData.append('tiktok_url', aboutForm.tiktok_url || '');
       formData.append('highlights', JSON.stringify(aboutForm.highlights.map((s) => s.trim()).filter(Boolean)));
       formData.append('delivery_options', JSON.stringify(aboutForm.delivery_options.map((s) => s.trim()).filter(Boolean)));
 
@@ -1059,6 +1055,40 @@ export default function AdminDashboardPage() {
       setAboutError(err.message || 'Failed to save About page.');
     } finally {
       setSavingAbout(false);
+    }
+  };
+
+  const handleSaveContact = async (e) => {
+    e.preventDefault();
+    setSavingContact(true);
+    setContactError(null);
+    setContactSuccess(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('owner_name', aboutForm.owner_name || '');
+      formData.append('phone', aboutForm.phone || '');
+      formData.append('whatsapp_number', aboutForm.whatsapp_number || '');
+      formData.append('contact_email', aboutForm.contact_email || '');
+      formData.append('messenger_url', aboutForm.messenger_url || '');
+      formData.append('facebook_url', aboutForm.facebook_url || '');
+      formData.append('instagram_url', aboutForm.instagram_url || '');
+      formData.append('tiktok_url', aboutForm.tiktok_url || '');
+
+      const res = await updateAboutSettings(formData);
+      if (res && res.about) {
+        setAboutForm({
+          ...DEFAULT_ABOUT_FORM,
+          ...res.about,
+          highlights: Array.isArray(res.about.highlights) ? res.about.highlights : [],
+          delivery_options: Array.isArray(res.about.delivery_options) ? res.about.delivery_options : []
+        });
+      }
+      setContactSuccess('Contact details saved! Your website links and AI Concierge are now synced.');
+    } catch (err) {
+      setContactError(err.message || 'Failed to save contact details.');
+    } finally {
+      setSavingContact(false);
     }
   };
 
@@ -1135,6 +1165,15 @@ export default function AdminDashboardPage() {
             <span>About page</span>
           </button>
 
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'contact' ? 'active' : ''}`}
+            aria-current={activeTab === 'contact' ? 'page' : undefined}
+            onClick={() => selectTab('contact')}
+          >
+            <span>Contact details</span>
+          </button>
+
           <Link
             to="/"
             className="admin-nav-item"
@@ -1168,7 +1207,9 @@ export default function AdminDashboardPage() {
                   ? 'Watch brands'
                   : activeTab === 'about'
                     ? 'About page'
-                    : 'Featured transactions'}
+                    : activeTab === 'contact'
+                      ? 'Contact details'
+                      : 'Featured transactions'}
             </h1>
             {activeTab === 'transactions' && (
               <p className="admin-summary">
@@ -1183,6 +1224,11 @@ export default function AdminDashboardPage() {
             {activeTab === 'about' && (
               <p className="admin-summary">
                 Edit the highlights, location, owner bio, and photo shown on your About page
+              </p>
+            )}
+            {activeTab === 'contact' && (
+              <p className="admin-summary">
+                Customize owner contact info and social links used across the website and AI Concierge
               </p>
             )}
           </div>
@@ -2224,33 +2270,19 @@ export default function AdminDashboardPage() {
                 ))}
               </div>
 
-              {/* Owner Badge, Name & Bio */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
-                <div>
-                  <label className="admin-label" htmlFor="about-owner-badge">Owner Section Badge</label>
-                  <input
-                    id="about-owner-badge"
-                    name="aboutOwnerBadge"
-                    type="text"
-                    maxLength={60}
-                    value={aboutForm.owner_badge}
-                    onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_badge: e.target.value }))}
-                    className="admin-input"
-                  />
-                </div>
-                <div>
-                  <label className="admin-label" htmlFor="about-owner-name">Owner Name (used by AI & WhatsApp greeting)</label>
-                  <input
-                    id="about-owner-name"
-                    name="aboutOwnerName"
-                    type="text"
-                    maxLength={80}
-                    placeholder="e.g. Bea"
-                    value={aboutForm.owner_name || ''}
-                    onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_name: e.target.value }))}
-                    className="admin-input"
-                  />
-                </div>
+              {/* Owner Badge & Bio */}
+              <div>
+                <label className="admin-label" htmlFor="about-owner-badge">Owner Section Badge</label>
+                <input
+                  id="about-owner-badge"
+                  name="aboutOwnerBadge"
+                  type="text"
+                  maxLength={60}
+                  value={aboutForm.owner_badge}
+                  onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_badge: e.target.value }))}
+                  className="admin-input"
+                  style={{ maxWidth: '300px' }}
+                />
               </div>
 
               <div>
@@ -2264,116 +2296,15 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_bio: e.target.value }))}
                   className="admin-textarea"
                 />
-              </div>
-
-              {/* Contact Channels (Synced live with About page, Footer, Watch pages & AI Concierge) */}
-              <div style={{ border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '18px 20px', background: '#FAF9F9', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div>
-                  <div className="admin-label" style={{ marginBottom: '2px' }}>Owner Contact Channels</div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
-                    The website buttons and AI Concierge use only the fields filled in below. Leave any field blank to hide that channel.
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                  <div>
-                    <label className="admin-label" htmlFor="about-phone">Phone Number</label>
-                    <input
-                      id="about-phone"
-                      name="aboutPhone"
-                      type="text"
-                      maxLength={40}
-                      placeholder="e.g. 0943 665 2681"
-                      value={aboutForm.phone || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, phone: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-label" htmlFor="about-whatsapp">WhatsApp Number (country code + digits)</label>
-                    <input
-                      id="about-whatsapp"
-                      name="aboutWhatsapp"
-                      type="text"
-                      maxLength={30}
-                      placeholder="e.g. 639436652681"
-                      value={aboutForm.whatsapp_number || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, whatsapp_number: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-label" htmlFor="about-email">Contact Email (optional)</label>
-                    <input
-                      id="about-email"
-                      name="aboutEmail"
-                      type="email"
-                      maxLength={160}
-                      placeholder="e.g. hello@watchlabcebu.com"
-                      value={aboutForm.contact_email || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, contact_email: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
-                  <div>
-                    <label className="admin-label" htmlFor="about-messenger-url">Messenger Link (HTTPS)</label>
-                    <input
-                      id="about-messenger-url"
-                      name="aboutMessengerUrl"
-                      type="text"
-                      inputMode="url"
-                      maxLength={300}
-                      placeholder="https://m.me/..."
-                      value={aboutForm.messenger_url || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, messenger_url: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-label" htmlFor="about-facebook-url">Facebook Page URL (HTTPS)</label>
-                    <input
-                      id="about-facebook-url"
-                      name="aboutFacebookUrl"
-                      type="text"
-                      inputMode="url"
-                      maxLength={300}
-                      placeholder="https://www.facebook.com/..."
-                      value={aboutForm.facebook_url || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, facebook_url: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-label" htmlFor="about-instagram-url">Instagram URL (HTTPS)</label>
-                    <input
-                      id="about-instagram-url"
-                      name="aboutInstagramUrl"
-                      type="text"
-                      inputMode="url"
-                      maxLength={300}
-                      placeholder="https://www.instagram.com/..."
-                      value={aboutForm.instagram_url || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, instagram_url: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-label" htmlFor="about-tiktok-url">TikTok URL (HTTPS)</label>
-                    <input
-                      id="about-tiktok-url"
-                      name="aboutTiktokUrl"
-                      type="text"
-                      inputMode="url"
-                      maxLength={300}
-                      placeholder="https://www.tiktok.com/@..."
-                      value={aboutForm.tiktok_url || ''}
-                      onChange={(e) => setAboutForm((prev) => ({ ...prev, tiktok_url: e.target.value }))}
-                      className="admin-input"
-                    />
-                  </div>
+                <div style={{ marginTop: '8px', fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                  Need to update the owner name, phone, WhatsApp, email, Messenger, or social links?{' '}
+                  <button
+                    type="button"
+                    onClick={() => selectTab('contact')}
+                    style={{ background: 'none', border: 'none', padding: 0, color: 'var(--maroon-primary)', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                  >
+                    Open Contact details
+                  </button>
                 </div>
               </div>
 
@@ -2384,6 +2315,200 @@ export default function AdminDashboardPage() {
                 </Link>
                 <button type="submit" disabled={savingAbout} className="admin-btn admin-btn-primary">
                   {savingAbout ? 'Saving...' : 'Save About page'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {/* TAB 5: CONTACT DETAILS EDITOR */}
+        {activeTab === 'contact' && (
+          <>
+            {contactError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{contactError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss contact details error" onClick={() => setContactError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {contactSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{contactSuccess}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss contact confirmation" onClick={() => setContactSuccess(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveContact} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div style={{ fontSize: '0.88rem', color: 'var(--adm-muted)', lineHeight: 1.5 }}>
+                Every contact button on the website (Homepage, Collection cards, Watch pages, Footer, About page) and the <strong>AI Concierge</strong> read strictly from these fields. Leave any field blank to hide that channel everywhere.
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="contact-owner-name">Owner Name</label>
+                  <input
+                    id="contact-owner-name"
+                    name="contactOwnerName"
+                    type="text"
+                    maxLength={80}
+                    placeholder="e.g. Bea"
+                    value={aboutForm.owner_name || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, owner_name: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="contact-phone">Phone Number</label>
+                  <input
+                    id="contact-phone"
+                    name="contactPhone"
+                    type="text"
+                    maxLength={40}
+                    placeholder="e.g. 0943 665 2681"
+                    value={aboutForm.phone || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, phone: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="contact-whatsapp">WhatsApp Number (country code + digits)</label>
+                  <input
+                    id="contact-whatsapp"
+                    name="contactWhatsapp"
+                    type="text"
+                    maxLength={30}
+                    placeholder="e.g. 639436652681"
+                    value={aboutForm.whatsapp_number || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, whatsapp_number: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="contact-email">Contact Email (optional)</label>
+                  <input
+                    id="contact-email"
+                    name="contactEmail"
+                    type="email"
+                    maxLength={160}
+                    placeholder="e.g. hello@watchlabcebu.com"
+                    value={aboutForm.contact_email || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, contact_email: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+              </div>
+
+              <div style={{ height: '1px', background: 'var(--adm-row-border)' }} />
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="contact-messenger-url">Messenger Link (HTTPS)</label>
+                  <input
+                    id="contact-messenger-url"
+                    name="contactMessengerUrl"
+                    type="text"
+                    inputMode="url"
+                    maxLength={300}
+                    placeholder="https://m.me/..."
+                    value={aboutForm.messenger_url || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, messenger_url: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="contact-facebook-url">Facebook Page URL (HTTPS)</label>
+                  <input
+                    id="contact-facebook-url"
+                    name="contactFacebookUrl"
+                    type="text"
+                    inputMode="url"
+                    maxLength={300}
+                    placeholder="https://www.facebook.com/..."
+                    value={aboutForm.facebook_url || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, facebook_url: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="contact-instagram-url">Instagram URL (HTTPS)</label>
+                  <input
+                    id="contact-instagram-url"
+                    name="contactInstagramUrl"
+                    type="text"
+                    inputMode="url"
+                    maxLength={300}
+                    placeholder="https://www.instagram.com/..."
+                    value={aboutForm.instagram_url || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, instagram_url: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="contact-tiktok-url">TikTok URL (HTTPS)</label>
+                  <input
+                    id="contact-tiktok-url"
+                    name="contactTiktokUrl"
+                    type="text"
+                    inputMode="url"
+                    maxLength={300}
+                    placeholder="https://www.tiktok.com/@..."
+                    value={aboutForm.tiktok_url || ''}
+                    onChange={(e) => setAboutForm((prev) => ({ ...prev, tiktok_url: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+              </div>
+
+              <div className="admin-card" style={{ background: '#FAF9F9', padding: '14px 16px', boxShadow: 'none' }}>
+                <div className="admin-label" style={{ marginBottom: '8px' }}>Active channels shared with visitors &amp; AI</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {[
+                    { label: 'Phone', value: aboutForm.phone },
+                    { label: 'WhatsApp', value: aboutForm.whatsapp_number },
+                    { label: 'Email', value: aboutForm.contact_email },
+                    { label: 'Messenger', value: aboutForm.messenger_url },
+                    { label: 'Facebook', value: aboutForm.facebook_url },
+                    { label: 'Instagram', value: aboutForm.instagram_url },
+                    { label: 'TikTok', value: aboutForm.tiktok_url }
+                  ].map((ch) => {
+                    const active = Boolean(ch.value && String(ch.value).trim());
+                    return (
+                      <span
+                        key={ch.label}
+                        style={{
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          padding: '4px 10px',
+                          borderRadius: '9999px',
+                          border: active ? '1px solid rgba(5, 150, 105, 0.35)' : '1px solid var(--adm-border)',
+                          background: active ? '#ECFDF5' : '#FFFFFF',
+                          color: active ? '#065F46' : 'var(--adm-muted)'
+                        }}
+                      >
+                        {ch.label}: {active ? 'Active' : 'Hidden'}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <Link to="/about" target="_blank" rel="noopener noreferrer" className="admin-btn admin-btn-secondary">
+                  <ExternalLink size={15} aria-hidden="true" />
+                  <span>Preview on site</span>
+                </Link>
+                <button type="submit" disabled={savingContact} className="admin-btn admin-btn-primary">
+                  {savingContact ? 'Saving...' : 'Save contact details'}
                 </button>
               </div>
             </form>
