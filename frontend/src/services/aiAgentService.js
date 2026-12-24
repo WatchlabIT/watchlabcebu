@@ -59,12 +59,11 @@ function getOwnerLabel(about) {
  * Smart Catalog Fallback — answers questions strictly from live admin-configured
  * watches, brands, and About/contact settings if the backend AI proxy is unavailable.
  */
-function generateFallbackResponse(userMessage, watches = [], { brands = [], about = null } = {}) {
+function generateFallbackResponse(userMessage, watches = [], { brands = [], about = null, transactions = [] } = {}) {
   const query = userMessage.toLowerCase().trim();
   const ownerLabel = getOwnerLabel(about);
-  const storeTitle = (about && typeof about.title === 'string' && about.title.trim())
-    ? about.title.trim()
-    : 'Watch Lab Cebu';
+  const rawAboutTitle = about && typeof about.title === 'string' ? about.title.trim() : '';
+  const storeLabel = rawAboutTitle && !/^about(\s+us)?$/i.test(rawAboutTitle) ? rawAboutTitle : 'our store';
 
   // Dynamic brand list combining admin-managed brands and any brands present in inventory
   const brandSet = new Set();
@@ -169,12 +168,22 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
     return `${loc}${deliveryBlock}${note}\n\n${buildContactSummary(about)}`;
   }
 
+  if (query.includes('transaction') || query.includes('sold') || query.includes('meetup') && query.includes('past') || query.includes('history') || query.includes('review') || query.includes('proof')) {
+    const txList = Array.isArray(transactions) ? transactions : [];
+    const featuredTx = txList.filter((t) => t && t.is_featured !== false);
+    if (txList.length > 0) {
+      return `We have **${txList.length} transaction post${txList.length === 1 ? '' : 's'}** in the database (**${featuredTx.length} featured** on the homepage):\n\n` +
+        txList.slice(0, 6).map((t) => `• **${t.title}**${t.subtitle ? ` — ${t.subtitle}` : ''}${t.location ? ` (${t.location})` : ''}`).join('\n');
+    }
+    return `There are currently no transaction posts stored in the database.`;
+  }
+
   if (query.includes('warranty') || query.includes('authentic') || query.includes('legit') || query.includes('original') || query.includes('genuine') || query.includes('dti') || query.includes('about')) {
     const highlights = about && Array.isArray(about.highlights)
       ? about.highlights.map((h) => String(h || '').trim()).filter(Boolean)
       : [];
     if (highlights.length > 0) {
-      return `**${storeTitle}** highlights:\n\n` +
+      return `Highlights from our database:\n\n` +
         highlights.map((h) => `• ${h}`).join('\n') +
         `\n\nReach out to ${ownerLabel} via:\n${buildContactSummary(about)}`;
     }
@@ -212,15 +221,15 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
       }).join('\n');
   }
 
-  const brandsText = allBrands.length > 0 ? allBrands.join(', ') : 'our listed brands';
-  return `Hi! I'm the **${storeTitle} AI Concierge**.\n\nWe currently have **${watches.length} watch${watches.length === 1 ? '' : 'es'}** listed (${brandsText}).\n\nYou can ask me about:\n• Watch details, prices, sales & stock\n• Location & delivery options\n• Store highlights\n• How to contact ${ownerLabel}`;
+  const brandsText = allBrands.length > 0 ? allBrands.join(', ') : 'not specified yet';
+  return `Hi! I'm the AI Concierge for ${storeLabel}.\n\nCurrent database records: **${watches.length} watch listing${watches.length === 1 ? '' : 's'}** (${brandsText}).\n\nYou can ask me about:\n• Watch details, prices, sales & stock\n• Recorded transactions\n• Location & delivery options\n• Store highlights\n• How to contact ${ownerLabel}`;
 }
 
 /**
  * Calls the server-side AI proxy only (never exposes API keys in the browser
- * and lets the backend build the authoritative system prompt from admin settings).
+ * and lets the backend build the authoritative system prompt from the Railway database).
  */
-export async function sendAiAgentMessage({ userMessage, history, watches = [], brands = [], about = null }) {
+export async function sendAiAgentMessage({ userMessage, history, watches = [], brands = [], about = null, transactions = [] }) {
   const safeMessage = String(userMessage || '').trim().slice(0, 1000);
   const updatedHistory = [...history.slice(-11), { role: 'user', content: safeMessage }]
     .map(m => ({
@@ -252,7 +261,7 @@ export async function sendAiAgentMessage({ userMessage, history, watches = [], b
     console.warn('Backend AI route unavailable, using local catalog search:', backendErr);
   }
 
-  const reply = generateFallbackResponse(safeMessage, watches, { brands, about });
+  const reply = generateFallbackResponse(safeMessage, watches, { brands, about, transactions });
   return { reply, hasApiKey: false };
 }
 

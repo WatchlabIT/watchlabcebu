@@ -415,6 +415,23 @@ const dbOps = {
     return db.settings.google_sheets;
   },
 
+  // Strict database-only readers (zero static fallback strings — used by AI Concierge)
+  getDbBrandsOnly: () => {
+    const db = loadDatabase();
+    if (Array.isArray(db.settings?.brands)) {
+      return db.settings.brands.filter((b) => typeof b === 'string' && b.trim());
+    }
+    return [];
+  },
+
+  getDbAboutOnly: () => {
+    const db = loadDatabase();
+    if (db.settings?.about && typeof db.settings.about === 'object') {
+      return { ...db.settings.about };
+    }
+    return {};
+  },
+
   // Managed Storefront Brands
   getManagedBrands: () => {
     const db = loadDatabase();

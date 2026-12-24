@@ -4,7 +4,7 @@ import {
   MessageSquare, X, Bot, Sparkles, Send, Trash2,
   ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2, MessageCircle
 } from 'lucide-react';
-import { fetchWatches, fetchManagedBrands, fetchAboutSettings } from '../utils/api';
+import { fetchWatches, fetchManagedBrands, fetchAboutSettings, fetchTransactions } from '../utils/api';
 import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo, isSafeExternalUrl } from '../utils/format';
 import {
   sendAiAgentMessage,
@@ -20,6 +20,7 @@ export default function FloatingAiAgent() {
   const [watches, setWatches] = useState([]);
   const [managedBrands, setManagedBrands] = useState([]);
   const [about, setAbout] = useState(null);
+  const [transactions, setTransactions] = useState([]);
   const [loadingWatches, setLoadingWatches] = useState(false);
 
   const [messages, setMessages] = useState([]);
@@ -29,16 +30,17 @@ export default function FloatingAiAgent() {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Load live catalog, managed brands, and admin-configured About/contact details on mount
+  // Load live catalog, managed brands, About/contact details, and transactions from Railway database
   useEffect(() => {
     let isMounted = true;
     async function loadCatalog() {
       setLoadingWatches(true);
       try {
-        const [res, brandsRes, aboutRes] = await Promise.all([
+        const [res, brandsRes, aboutRes, txRes] = await Promise.all([
           fetchWatches(),
           fetchManagedBrands().catch(() => null),
-          fetchAboutSettings().catch(() => null)
+          fetchAboutSettings().catch(() => null),
+          fetchTransactions().catch(() => null)
         ]);
         if (isMounted && res && Array.isArray(res.watches)) {
           setWatches(res.watches);
@@ -48,6 +50,9 @@ export default function FloatingAiAgent() {
         }
         if (isMounted && aboutRes && aboutRes.about) {
           setAbout(aboutRes.about);
+        }
+        if (isMounted && txRes && Array.isArray(txRes.transactions)) {
+          setTransactions(txRes.transactions);
         }
       } catch (err) {
         console.warn('Failed to load watches for AI Agent context:', err);
@@ -161,7 +166,8 @@ export default function FloatingAiAgent() {
         history: historyForApi,
         watches,
         brands: managedBrands,
-        about
+        about,
+        transactions
       });
 
       const assistantMsg = {
