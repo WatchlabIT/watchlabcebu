@@ -93,7 +93,7 @@ export default function FloatingAiAgent() {
         {
           id: 'welcome-1',
           role: 'assistant',
-          content: `Hello! 👋 Welcome to WatchLab Cebu.\n\nI am your **AI Watch Specialist**. I have real-time access to **${watchCountText} watches** in our system database.\n\nAsk me anything about our ${brandLabel} timepieces — pricing, stock, or conditions!`,
+          content: `Hello! 👋 Welcome to WatchLab Cebu.\n\nI am your **AI Watch Specialist**. I have live access to **${watchCountText} watches** in our current collection.\n\nAsk me anything about our ${brandLabel} timepieces — pricing, stock, or conditions!`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);

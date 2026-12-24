@@ -172,10 +172,10 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
     const txList = Array.isArray(transactions) ? transactions : [];
     const featuredTx = txList.filter((t) => t && t.is_featured !== false);
     if (txList.length > 0) {
-      return `We have **${txList.length} transaction post${txList.length === 1 ? '' : 's'}** in the database (**${featuredTx.length} featured** on the homepage):\n\n` +
+      return `We have **${txList.length} showcased transaction${txList.length === 1 ? '' : 's'}** (**${featuredTx.length} featured** on our homepage):\n\n` +
         txList.slice(0, 6).map((t) => `• **${t.title}**${t.subtitle ? ` — ${t.subtitle}` : ''}${t.location ? ` (${t.location})` : ''}`).join('\n');
     }
-    return `There are currently no transaction posts stored in the database.`;
+    return `We don't have any showcased transactions posted right now.`;
   }
 
   if (query.includes('warranty') || query.includes('authentic') || query.includes('legit') || query.includes('original') || query.includes('genuine') || query.includes('dti') || query.includes('about')) {
@@ -183,7 +183,7 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
       ? about.highlights.map((h) => String(h || '').trim()).filter(Boolean)
       : [];
     if (highlights.length > 0) {
-      return `Highlights from our database:\n\n` +
+      return `Here are our store highlights:\n\n` +
         highlights.map((h) => `• ${h}`).join('\n') +
         `\n\nReach out to ${ownerLabel} via:\n${buildContactSummary(about)}`;
     }
@@ -221,8 +221,8 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
       }).join('\n');
   }
 
-  const brandsText = allBrands.length > 0 ? allBrands.join(', ') : 'not specified yet';
-  return `Hi! I'm the AI Concierge for ${storeLabel}.\n\nCurrent database records: **${watches.length} watch listing${watches.length === 1 ? '' : 's'}** (${brandsText}).\n\nYou can ask me about:\n• Watch details, prices, sales & stock\n• Recorded transactions\n• Location & delivery options\n• Store highlights\n• How to contact ${ownerLabel}`;
+  const brandsText = allBrands.length > 0 ? allBrands.join(', ') : 'our current selection';
+  return `Hi! I'm the AI Concierge for ${storeLabel}.\n\nOur current collection features **${watches.length} watch${watches.length === 1 ? '' : 'es'}** (${brandsText}).\n\nYou can ask me about:\n• Watch details, prices, sales & stock\n• Featured transactions\n• Location & delivery options\n• Store highlights\n• How to contact ${ownerLabel}`;
 }
 
 /**
