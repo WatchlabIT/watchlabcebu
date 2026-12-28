@@ -38,35 +38,30 @@ export default function WatchCard({ watch, viewMode, about = null }) {
         cursor: 'pointer'
       }}
     >
-      {/* Top Image Container - Zoomed Out With Breathing Space */}
+      {/* Top Image Container - Full Edge-to-Edge Watch Fit */}
       <div className="watch-card-img-container" style={{
         position: 'relative',
         width: isList ? '138px' : '100%',
         minWidth: isList ? '138px' : undefined,
         height: isList ? '138px' : undefined,
-        paddingTop: isList ? 0 : '88%',
+        paddingTop: isList ? 0 : '105%',
         background: '#F4F1F0',
         overflow: 'hidden',
         flexShrink: 0
       }}>
-        <div style={{
-          position: 'absolute',
-          inset: isList ? '8px' : '14px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}>
-          <ProtectedImage
-            src={getImageUrl(watch.image_url)}
-            alt={watch.name}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              borderRadius: '10px'
-            }}
-          />
-        </div>
+        <ProtectedImage
+          src={getImageUrl(watch.image_url)}
+          alt={watch.name}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: 'center',
+            display: 'block'
+          }}
+        />
       </div>
 
       {/* Card Content Body - Generous Breathing Space */}
