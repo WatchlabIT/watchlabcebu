@@ -527,7 +527,9 @@ export default function HomePage() {
                                   textShadow: '0 2px 10px rgba(0, 0, 0, 0.55)'
                                 }}
                               >
-                                {currentHero.name}
+                                {currentHero.brand && !(currentHero.name || '').toLowerCase().startsWith(currentHero.brand.toLowerCase())
+                                  ? `${currentHero.brand} ${currentHero.name}`
+                                  : currentHero.name}
                               </Link>
                               {(() => {
                                 const heroSale = getSaleInfo(currentHero);
