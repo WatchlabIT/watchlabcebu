@@ -458,8 +458,8 @@ export default function HomePage() {
                         )}
                       </div>
 
-                      {/* RIGHT: Branded Details & Description Panel */}
-                      <div className="hero-featured-details">
+                      {/* RIGHT: Minimal Details Panel */}
+                      <div className="hero-featured-details" style={{ justifyContent: 'center' }}>
                         {currentHero ? (
                           <div
                             key={`hero-text-${currentHero.id || heroIndex}-${heroIndex}`}
@@ -467,173 +467,85 @@ export default function HomePage() {
                             style={{
                               display: 'flex',
                               flexDirection: 'column',
-                              justifyContent: 'space-between',
-                              height: '100%',
+                              alignItems: 'flex-start',
                               gap: '16px'
                             }}
                           >
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                              {/* Top Eyebrow & Condition */}
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                                <div style={{
-                                  fontSize: '0.7rem',
-                                  color: 'var(--maroon-primary)',
-                                  fontWeight: 800,
-                                  letterSpacing: '1.5px',
-                                  textTransform: 'uppercase'
-                                }}>
-                                  FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
-                                </div>
-
-                                {currentHero.condition && (
-                                  <span style={{
-                                    fontSize: '0.68rem',
-                                    fontWeight: 700,
-                                    padding: '3px 10px',
-                                    borderRadius: '12px',
-                                    background: currentHero.condition === 'Brand New' ? 'var(--maroon-primary)' : '#FFF5F5',
-                                    color: currentHero.condition === 'Brand New' ? '#FFFFFF' : 'var(--maroon-primary)',
-                                    border: '1px solid var(--border-subtle)',
-                                    letterSpacing: '0.4px'
-                                  }}>
-                                    {currentHero.condition}
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Brand & Fit */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                {currentHero.brand && (
-                                  <span style={{
-                                    fontSize: '0.76rem',
-                                    fontWeight: 800,
-                                    color: 'var(--maroon-primary)',
-                                    letterSpacing: '1.6px',
-                                    textTransform: 'uppercase'
-                                  }}>
-                                    {currentHero.brand}
-                                  </span>
-                                )}
-                                {currentHero.gender && (
-                                  <span style={{
-                                    fontSize: '0.66rem',
-                                    fontWeight: 700,
-                                    color: 'var(--text-secondary)',
-                                    background: '#F3F4F6',
-                                    padding: '2px 8px',
-                                    borderRadius: '10px',
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.4px',
-                                    border: '1px solid var(--border-glass)'
-                                  }}>
-                                    {currentHero.gender}
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Model Title */}
-                              <Link
-                                to={`/watch/${currentHero.id}`}
-                                className="font-serif"
-                                style={{
-                                  fontSize: 'clamp(1.25rem, 2vw, 1.48rem)',
-                                  fontWeight: 800,
-                                  color: 'var(--text-primary)',
-                                  textDecoration: 'none',
-                                  lineHeight: '1.25',
-                                  display: 'block'
-                                }}
-                              >
-                                {currentHero.name}
-                              </Link>
-
-                              {/* Price & Sale Badge */}
-                              {(() => {
-                                const heroSale = getSaleInfo(currentHero);
-                                return (
-                                  <div className="sale-price-wrap" style={{ fontSize: '1.45rem' }}>
-                                    {heroSale.isOnSale && (
-                                      <span className="price-original" style={{ fontSize: '1rem' }}>
-                                        {formatPrice(heroSale.originalPrice)}
-                                      </span>
-                                    )}
-                                    <span className="price-sale">{formatPrice(currentHero.price)}</span>
-                                    {heroSale.isOnSale && (
-                                      <span className="badge-sale">SALE -{heroSale.discountPercent}%</span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-
-                              {/* Live Watch Description */}
-                              {currentHero.description && (
-                                <p style={{
-                                  fontSize: '0.88rem',
-                                  color: 'var(--text-secondary)',
-                                  lineHeight: '1.58',
-                                  margin: 0,
-                                  whiteSpace: 'pre-line',
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: 5,
-                                  WebkitBoxOrient: 'vertical',
-                                  overflow: 'hidden'
-                                }}>
-                                  {currentHero.description}
-                                </p>
-                              )}
-
-                              {/* Stock Status */}
-                              <div>
-                                {Number(currentHero.stock) > 0 ? (
-                                  <span className="badge badge-available" style={{ fontSize: '0.7rem', padding: '3px 10px' }}>
-                                    Available ({currentHero.stock})
-                                  </span>
-                                ) : (
-                                  <span className="badge badge-sold-out" style={{ fontSize: '0.7rem', padding: '3px 10px' }}>
-                                    Sold Out
-                                  </span>
-                                )}
-                              </div>
+                            <div style={{
+                              fontSize: '0.72rem',
+                              color: 'var(--maroon-primary)',
+                              fontWeight: 700,
+                              letterSpacing: '2px',
+                              textTransform: 'uppercase'
+                            }}>
+                              FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
                             </div>
 
-                            {/* CTA Button & Slide Dots */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--border-glass)' }}>
-                              <Link
-                                to={`/watch/${currentHero.id}`}
-                                className="btn btn-maroon"
-                                style={{
-                                  width: '100%',
-                                  fontSize: '0.92rem',
-                                  padding: '12px 20px',
-                                  borderRadius: '24px'
-                                }}
-                              >
-                                View Details <ArrowRight size={16} />
-                              </Link>
+                            <Link
+                              to={`/watch/${currentHero.id}`}
+                              className="font-serif"
+                              style={{
+                                fontSize: 'clamp(1.35rem, 2.2vw, 1.75rem)',
+                                fontWeight: 800,
+                                color: 'var(--text-primary)',
+                                textDecoration: 'none',
+                                lineHeight: '1.22',
+                                letterSpacing: '-0.02em',
+                                display: 'block'
+                              }}
+                            >
+                              {currentHero.name}
+                            </Link>
 
-                              {heroWatches.length > 1 && (
-                                <div style={{ display: 'flex', justifyContent: 'center', gap: '6px' }}>
-                                  {heroWatches.map((_, idx) => (
-                                    <button
-                                      key={idx}
-                                      type="button"
-                                      onClick={() => handleDotClick(idx)}
-                                      aria-label={`Go to slide ${idx + 1}`}
-                                      style={{
-                                        width: idx === heroIndex ? '22px' : '6px',
-                                        height: '6px',
-                                        borderRadius: '3px',
-                                        background: idx === heroIndex ? 'var(--maroon-primary)' : 'rgba(127, 29, 29, 0.2)',
-                                        border: 'none',
-                                        padding: 0,
-                                        cursor: 'pointer',
-                                        transition: 'all 0.3s ease'
-                                      }}
-                                    />
-                                  ))}
+                            {(() => {
+                              const heroSale = getSaleInfo(currentHero);
+                              return (
+                                <div className="sale-price-wrap" style={{ fontSize: '1.45rem', gap: '10px' }}>
+                                  {heroSale.isOnSale && (
+                                    <span className="price-original" style={{ fontSize: '1.02rem' }}>
+                                      {formatPrice(heroSale.originalPrice)}
+                                    </span>
+                                  )}
+                                  <span className="price-sale">{formatPrice(currentHero.price)}</span>
                                 </div>
-                              )}
-                            </div>
+                              );
+                            })()}
+
+                            <Link
+                              to={`/watch/${currentHero.id}`}
+                              className="btn btn-maroon"
+                              style={{
+                                fontSize: '0.9rem',
+                                padding: '11px 24px',
+                                borderRadius: '24px',
+                                marginTop: '6px'
+                              }}
+                            >
+                              View Details <ArrowRight size={15} />
+                            </Link>
+
+                            {heroWatches.length > 1 && (
+                              <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                                {heroWatches.map((_, idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => handleDotClick(idx)}
+                                    aria-label={`Go to slide ${idx + 1}`}
+                                    style={{
+                                      width: idx === heroIndex ? '22px' : '6px',
+                                      height: '6px',
+                                      borderRadius: '3px',
+                                      background: idx === heroIndex ? 'var(--maroon-primary)' : 'rgba(127, 29, 29, 0.2)',
+                                      border: 'none',
+                                      padding: 0,
+                                      cursor: 'pointer',
+                                      transition: 'all 0.3s ease'
+                                    }}
+                                  />
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div style={{
