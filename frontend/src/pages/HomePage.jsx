@@ -207,19 +207,19 @@ export default function HomePage() {
                 onMouseLeave={() => setIsPaused(false)}
               >
                 <div
-                  className={loading ? '' : 'hero-featured-split'}
+                  className={loading ? '' : 'hero-featured-full'}
                   style={{
-                    background: '#FFFFFF',
+                    background: '#1C0A0B',
                     position: 'relative',
                     borderRadius: '24px',
                     overflow: 'hidden',
-                    border: '1px solid rgba(255, 255, 255, 0.22)',
-                    boxShadow: '0 24px 60px rgba(0, 0, 0, 0.38)'
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    boxShadow: '0 24px 60px rgba(0, 0, 0, 0.42)'
                   }}
                 >
                   {loading ? (
                     /* High-end Luxury Maroon Timepiece Loading Animation */
-                    <div className="hero-loading-container" style={{ border: 'none', borderRadius: 0, height: '390px' }}>
+                    <div className="hero-loading-container" style={{ border: 'none', borderRadius: 0, height: '440px' }}>
                       <div style={{
                         position: 'absolute',
                         width: '280px',
@@ -340,232 +340,265 @@ export default function HomePage() {
                     </div>
                   ) : (
                     <>
-                      {/* LEFT: Edge-to-Edge Portrait Watch Photo */}
-                      <div className="hero-featured-media">
-                        {outgoingHero && (
-                          <ProtectedImage
-                            key={`outgoing-hero-${outgoingHero.id || 'out'}`}
-                            src={getImageUrl(outgoingHero.image_url)}
-                            alt={outgoingHero.name}
-                            className="hero-animate-fade-out"
-                            style={{
-                              position: 'absolute',
-                              inset: 0,
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover',
-                              display: 'block',
-                              zIndex: 1
-                            }}
-                          />
-                        )}
-
-                        {currentHero ? (
-                          <ProtectedImage
-                            key={`hero-img-${currentHero.id || heroIndex}-${heroIndex}`}
-                            src={getImageUrl(currentHero.image_url)}
-                            alt={currentHero.name}
-                            className={slideDirection === 'next' ? 'hero-animate-next' : 'hero-animate-prev'}
-                            style={{
-                              position: 'relative',
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover',
-                              display: 'block',
-                              zIndex: 2
-                            }}
-                          />
-                        ) : (
-                          <div style={{
+                      {/* Fullscreen Edge-to-Edge Watch Photo */}
+                      {outgoingHero && (
+                        <ProtectedImage
+                          key={`outgoing-hero-${outgoingHero.id || 'out'}`}
+                          src={getImageUrl(outgoingHero.image_url)}
+                          alt={outgoingHero.name}
+                          className="hero-animate-fade-out"
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
                             width: '100%',
                             height: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: 'var(--text-muted)',
-                            background: '#F4F1F0',
-                            padding: '24px',
-                            textAlign: 'center',
-                            fontSize: '0.9rem',
-                            fontWeight: 600
-                          }}>
-                            No Watch Image
-                          </div>
-                        )}
+                            objectFit: 'cover',
+                            objectPosition: 'center',
+                            display: 'block',
+                            zIndex: 1
+                          }}
+                        />
+                      )}
 
-                        {heroWatches.length > 1 && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handlePrevSlide();
-                              }}
-                              aria-label="Previous Slide"
-                              style={{
-                                position: 'absolute',
-                                top: '50%',
-                                left: '10px',
-                                transform: 'translateY(-50%)',
-                                width: '36px',
-                                height: '36px',
-                                borderRadius: '50%',
-                                background: 'rgba(255, 255, 255, 0.92)',
-                                border: '1px solid rgba(127, 29, 29, 0.16)',
-                                color: 'var(--maroon-primary)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                                zIndex: 10,
-                                boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
-                                transition: 'all 0.2s ease'
-                              }}
-                            >
-                              <ChevronLeft size={19} />
-                            </button>
+                      {currentHero ? (
+                        <ProtectedImage
+                          key={`hero-img-${currentHero.id || heroIndex}-${heroIndex}`}
+                          src={getImageUrl(currentHero.image_url)}
+                          alt={currentHero.name}
+                          className={slideDirection === 'next' ? 'hero-animate-next' : 'hero-animate-prev'}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            objectPosition: 'center',
+                            display: 'block',
+                            zIndex: 2
+                          }}
+                        />
+                      ) : (
+                        <div style={{
+                          position: 'absolute',
+                          inset: 0,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: '#F4F1F0',
+                          color: 'var(--text-muted)',
+                          padding: '24px',
+                          textAlign: 'center',
+                          gap: '12px'
+                        }}>
+                          <p style={{ fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+                            No Featured Timepieces Available
+                          </p>
+                          <Link to="/collection" className="btn btn-outline-maroon" style={{ fontSize: '0.85rem' }}>
+                            Explore Collection
+                          </Link>
+                        </div>
+                      )}
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleNextSlide();
-                              }}
-                              aria-label="Next Slide"
-                              style={{
-                                position: 'absolute',
-                                top: '50%',
-                                right: '10px',
-                                transform: 'translateY(-50%)',
-                                width: '36px',
-                                height: '36px',
-                                borderRadius: '50%',
-                                background: 'rgba(255, 255, 255, 0.92)',
-                                border: '1px solid rgba(127, 29, 29, 0.16)',
-                                color: 'var(--maroon-primary)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                                zIndex: 10,
-                                boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
-                                transition: 'all 0.2s ease'
-                              }}
-                            >
-                              <ChevronRight size={19} />
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      {/* Subtle Bottom Gradient Scrim for Legible Minimal Text Over Fullscreen Photo */}
+                      {currentHero && (
+                        <div style={{
+                          position: 'absolute',
+                          inset: 0,
+                          background: 'linear-gradient(to top, rgba(22, 4, 5, 0.92) 0%, rgba(22, 4, 5, 0.62) 26%, rgba(22, 4, 5, 0) 56%)',
+                          pointerEvents: 'none',
+                          zIndex: 4
+                        }} />
+                      )}
 
-                      {/* RIGHT: Minimal Details Panel */}
-                      <div className="hero-featured-details" style={{ justifyContent: 'center' }}>
-                        {currentHero ? (
-                          <div
-                            key={`hero-text-${currentHero.id || heroIndex}-${heroIndex}`}
-                            className="hero-text-animate"
+                      {/* Slideshow Arrow Navigation */}
+                      {heroWatches.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handlePrevSlide();
+                            }}
+                            aria-label="Previous Slide"
                             style={{
+                              position: 'absolute',
+                              top: '44%',
+                              left: '14px',
+                              transform: 'translateY(-50%)',
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '50%',
+                              background: 'rgba(255, 255, 255, 0.88)',
+                              border: 'none',
+                              color: 'var(--maroon-primary)',
                               display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'flex-start',
-                              gap: '16px'
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              zIndex: 10,
+                              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+                              transition: 'all 0.2s ease'
                             }}
                           >
-                            <div style={{
-                              fontSize: '0.72rem',
+                            <ChevronLeft size={20} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleNextSlide();
+                            }}
+                            aria-label="Next Slide"
+                            style={{
+                              position: 'absolute',
+                              top: '44%',
+                              right: '14px',
+                              transform: 'translateY(-50%)',
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '50%',
+                              background: 'rgba(255, 255, 255, 0.88)',
+                              border: 'none',
                               color: 'var(--maroon-primary)',
-                              fontWeight: 700,
-                              letterSpacing: '2px',
-                              textTransform: 'uppercase'
-                            }}>
-                              FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              zIndex: 10,
+                              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+                              transition: 'all 0.2s ease'
+                            }}
+                          >
+                            <ChevronRight size={20} />
+                          </button>
+                        </>
+                      )}
+
+                      {/* Minimal Overlay Text Pinned to Bottom */}
+                      {currentHero && (
+                        <div
+                          key={`hero-text-${currentHero.id || heroIndex}-${heroIndex}`}
+                          className="hero-text-animate"
+                          style={{
+                            position: 'absolute',
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            padding: '24px 26px 22px',
+                            zIndex: 8,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '10px'
+                          }}
+                        >
+                          <div style={{
+                            fontSize: '0.68rem',
+                            color: 'rgba(255, 255, 255, 0.82)',
+                            fontWeight: 700,
+                            letterSpacing: '2.2px',
+                            textTransform: 'uppercase',
+                            textShadow: '0 1px 6px rgba(0, 0, 0, 0.5)'
+                          }}>
+                            FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
+                          </div>
+
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'space-between',
+                            gap: '14px',
+                            flexWrap: 'wrap'
+                          }}>
+                            <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                              <Link
+                                to={`/watch/${currentHero.id}`}
+                                className="font-serif"
+                                style={{
+                                  fontSize: 'clamp(1.25rem, 2.2vw, 1.55rem)',
+                                  fontWeight: 800,
+                                  color: '#FFFFFF',
+                                  textDecoration: 'none',
+                                  lineHeight: '1.22',
+                                  letterSpacing: '-0.015em',
+                                  display: 'block',
+                                  textShadow: '0 2px 10px rgba(0, 0, 0, 0.55)'
+                                }}
+                              >
+                                {currentHero.name}
+                              </Link>
+                              {(() => {
+                                const heroSale = getSaleInfo(currentHero);
+                                return (
+                                  <div className="sale-price-wrap" style={{ marginTop: '4px', fontSize: '1.25rem', gap: '8px' }}>
+                                    {heroSale.isOnSale && (
+                                      <span
+                                        style={{
+                                          color: 'rgba(255, 255, 255, 0.65)',
+                                          textDecoration: 'line-through',
+                                          fontSize: '0.94rem',
+                                          fontWeight: 500
+                                        }}
+                                      >
+                                        {formatPrice(heroSale.originalPrice)}
+                                      </span>
+                                    )}
+                                    <span
+                                      style={{
+                                        color: '#FFFFFF',
+                                        fontWeight: 800,
+                                        textShadow: '0 2px 8px rgba(0, 0, 0, 0.55)'
+                                      }}
+                                    >
+                                      {formatPrice(currentHero.price)}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                             <Link
                               to={`/watch/${currentHero.id}`}
-                              className="font-serif"
+                              className="btn"
                               style={{
-                                fontSize: 'clamp(1.35rem, 2.2vw, 1.75rem)',
-                                fontWeight: 800,
-                                color: 'var(--text-primary)',
-                                textDecoration: 'none',
-                                lineHeight: '1.22',
-                                letterSpacing: '-0.02em',
-                                display: 'block'
-                              }}
-                            >
-                              {currentHero.name}
-                            </Link>
-
-                            {(() => {
-                              const heroSale = getSaleInfo(currentHero);
-                              return (
-                                <div className="sale-price-wrap" style={{ fontSize: '1.45rem', gap: '10px' }}>
-                                  {heroSale.isOnSale && (
-                                    <span className="price-original" style={{ fontSize: '1.02rem' }}>
-                                      {formatPrice(heroSale.originalPrice)}
-                                    </span>
-                                  )}
-                                  <span className="price-sale">{formatPrice(currentHero.price)}</span>
-                                </div>
-                              );
-                            })()}
-
-                            <Link
-                              to={`/watch/${currentHero.id}`}
-                              className="btn btn-maroon"
-                              style={{
-                                fontSize: '0.9rem',
-                                padding: '11px 24px',
+                                background: '#FFFFFF',
+                                color: 'var(--maroon-primary)',
+                                fontSize: '0.86rem',
+                                padding: '10px 20px',
                                 borderRadius: '24px',
-                                marginTop: '6px'
+                                flexShrink: 0,
+                                boxShadow: '0 6px 20px rgba(0, 0, 0, 0.3)'
                               }}
                             >
-                              View Details <ArrowRight size={15} />
+                              View Details <ArrowRight size={14} />
                             </Link>
+                          </div>
 
-                            {heroWatches.length > 1 && (
-                              <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                                {heroWatches.map((_, idx) => (
-                                  <button
-                                    key={idx}
-                                    type="button"
-                                    onClick={() => handleDotClick(idx)}
-                                    aria-label={`Go to slide ${idx + 1}`}
-                                    style={{
-                                      width: idx === heroIndex ? '22px' : '6px',
-                                      height: '6px',
-                                      borderRadius: '3px',
-                                      background: idx === heroIndex ? 'var(--maroon-primary)' : 'rgba(127, 29, 29, 0.2)',
-                                      border: 'none',
-                                      padding: 0,
-                                      cursor: 'pointer',
-                                      transition: 'all 0.3s ease'
-                                    }}
-                                  />
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '100%',
-                            textAlign: 'center',
-                            gap: '12px'
-                          }}>
-                            <p style={{ fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                              No Featured Timepieces Available
-                            </p>
-                            <Link to="/collection" className="btn btn-outline-maroon" style={{ fontSize: '0.85rem' }}>
-                              Explore Collection
-                            </Link>
-                          </div>
-                        )}
-                      </div>
+                          {heroWatches.length > 1 && (
+                            <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', marginTop: '2px' }}>
+                              {heroWatches.map((_, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => handleDotClick(idx)}
+                                  aria-label={`Go to slide ${idx + 1}`}
+                                  style={{
+                                    width: idx === heroIndex ? '22px' : '6px',
+                                    height: '6px',
+                                    borderRadius: '3px',
+                                    background: idx === heroIndex ? '#FFFFFF' : 'rgba(255, 255, 255, 0.42)',
+                                    border: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.3s ease'
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
@@ -845,7 +878,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Responsive Styles for Hero Split Card, Desktop Grid View & Mobile Slider */}
+      {/* Responsive Styles for Hero Featured Card, Desktop Grid View & Mobile Slider */}
       <style>{`
         .hero-split-grid {
           display: grid;
@@ -854,45 +887,21 @@ export default function HomePage() {
           align-items: center;
         }
 
-        .hero-featured-split {
-          display: grid;
-          grid-template-columns: 1fr;
-        }
-
-        .hero-featured-media {
-          position: relative;
-          height: 320px;
-          background: #1C0A0B;
-          overflow: hidden;
-        }
-
-        .hero-featured-details {
-          padding: 22px 22px 20px;
-          background: #FFFFFF;
-          display: flex;
-          flex-direction: column;
+        .hero-featured-full {
+          height: 400px;
+          width: 100%;
         }
 
         @media (min-width: 640px) {
-          .hero-featured-split {
-            grid-template-columns: minmax(230px, 47%) minmax(0, 53%);
-            min-height: 400px;
-          }
-
-          .hero-featured-media {
-            height: 100%;
-            min-height: 400px;
-          }
-
-          .hero-featured-details {
-            padding: 26px 28px 22px;
+          .hero-featured-full {
+            height: 460px;
           }
         }
 
         @media (min-width: 980px) {
           .hero-split-grid {
-            grid-template-columns: minmax(300px, 0.85fr) minmax(460px, 1.25fr);
-            gap: 48px;
+            grid-template-columns: minmax(320px, 1fr) minmax(380px, 1fr);
+            gap: 52px;
           }
         }
 
