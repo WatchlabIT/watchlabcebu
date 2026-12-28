@@ -115,19 +115,19 @@ export default function HomePage() {
       {/* HERO SECTION */}
       <section style={{
         position: 'relative',
-        padding: '28px 0 60px',
+        padding: '44px 0 68px',
         overflow: 'hidden',
-        background: 'radial-gradient(circle at 50% 20%, rgba(220, 38, 38, 0.1) 0%, rgba(248, 249, 250, 1) 70%)'
+        background: 'linear-gradient(135deg, #3B0709 0%, #5E0F12 48%, #2D0506 100%)'
       }}>
-        {/* Subtle background glow */}
+        {/* Subtle ambient maroon glow */}
         <div style={{
           position: 'absolute',
-          top: '-100px',
+          top: '-120px',
           left: '50%',
           transform: 'translateX(-50%)',
-          width: '600px',
-          height: '600px',
-          background: 'radial-gradient(circle, rgba(220, 38, 38, 0.12) 0%, rgba(255, 255, 255, 0) 70%)',
+          width: '720px',
+          height: '620px',
+          background: 'radial-gradient(circle, rgba(153, 27, 27, 0.35) 0%, rgba(59, 7, 9, 0) 70%)',
           pointerEvents: 'none',
           zIndex: 0
         }} />
@@ -142,38 +142,23 @@ export default function HomePage() {
             {/* Left Content */}
             <ScrollReveal animation="left">
               <div>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 14px',
-                  borderRadius: '20px',
-                  background: 'rgba(220, 38, 38, 0.08)',
-                  border: '1px solid var(--border-subtle)',
-                  color: 'var(--red-primary)',
-                  fontSize: '0.85rem',
-                  fontWeight: 700,
-                  marginBottom: '24px'
-                }}>
-                  Trusted Watch Dealer • Cebu based
-                </div>
-
-                <h1 className="font-serif gradient-text" style={{
+                <h1 className="font-serif" style={{
                   fontSize: 'clamp(2.5rem, 5vw, 4rem)',
                   fontWeight: 800,
-                  lineHeight: '1.15',
+                  lineHeight: '1.12',
                   marginBottom: '20px',
-                  letterSpacing: '-0.5px'
+                  letterSpacing: '-0.5px',
+                  color: '#FFFFFF'
                 }}>
                   Your Everyday Watch.
                 </h1>
 
                 <p style={{
-                  fontSize: '1.1rem',
-                  color: 'var(--text-secondary)',
+                  fontSize: '1.08rem',
+                  color: 'rgba(255, 255, 255, 0.86)',
                   lineHeight: '1.7',
-                  marginBottom: '36px',
-                  maxWidth: '540px',
+                  marginBottom: '34px',
+                  maxWidth: '520px',
                   whiteSpace: 'pre-line'
                 }}>
                   Watch Lab Cebu offers an exclusive selection of authentic timepieces, carefully selected for everyday wear from Pre-Owned to Brand New watches that suit your style.
@@ -181,7 +166,17 @@ export default function HomePage() {
 
                 {/* Call-to-action buttons */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
-                  <Link to="/collection" className="btn btn-red" style={{ padding: '14px 32px', fontSize: '1rem' }}>
+                  <Link
+                    to="/collection"
+                    className="btn"
+                    style={{
+                      padding: '14px 32px',
+                      fontSize: '1rem',
+                      background: '#FFFFFF',
+                      color: 'var(--maroon-primary)',
+                      boxShadow: '0 10px 26px rgba(0, 0, 0, 0.28)'
+                    }}
+                  >
                     View Collection <ArrowRight size={18} />
                   </Link>
 
@@ -209,191 +204,155 @@ export default function HomePage() {
               </div>
             </ScrollReveal>
 
-            {/* Right Hero Image Card - Dynamic Hero Slideshow & Maroon Loader */}
+            {/* Right Hero Image Card - Full Unobstructed Watch + Branded Info Panel Below */}
             <ScrollReveal animation="right" delay={150}>
               <div
                 style={{ position: 'relative' }}
                 onMouseEnter={() => setIsPaused(true)}
                 onMouseLeave={() => setIsPaused(false)}
               >
-                <div className="glass-card" style={{
-                  padding: '16px',
+                <div style={{
+                  background: '#FFFFFF',
                   position: 'relative',
                   borderRadius: '24px',
-                  overflow: 'hidden'
+                  overflow: 'hidden',
+                  border: '1px solid rgba(255, 255, 255, 0.22)',
+                  boxShadow: '0 24px 60px rgba(0, 0, 0, 0.38)'
                 }}>
-                  {/* Current Active Watch Image or Maroon Loading Animation */}
-                  <div style={{ position: 'relative', height: '420px', borderRadius: '16px', overflow: 'hidden' }}>
-                    {loading ? (
-                      /* High-end Luxury Maroon Timepiece Loading Animation */
-                      <div className="hero-loading-container">
-                        {/* Ambient luxury Maroon glow backdrop */}
+                  {loading ? (
+                    /* High-end Luxury Maroon Timepiece Loading Animation */
+                    <div className="hero-loading-container" style={{ border: 'none', borderRadius: 0 }}>
+                      <div style={{
+                        position: 'absolute',
+                        width: '280px',
+                        height: '280px',
+                        borderRadius: '50%',
+                        background: 'radial-gradient(circle, rgba(127, 29, 29, 0.16) 0%, rgba(127, 29, 29, 0) 70%)',
+                        top: '40%',
+                        left: '50%',
+                        transform: 'translate(-50%, -50%)',
+                        pointerEvents: 'none',
+                        animation: 'maroonPulseSoft 3s ease-in-out infinite'
+                      }} />
+
+                      <div style={{
+                        position: 'relative',
+                        width: '140px',
+                        height: '140px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
                         <div style={{
                           position: 'absolute',
-                          width: '280px',
-                          height: '280px',
+                          inset: 0,
                           borderRadius: '50%',
-                          background: 'radial-gradient(circle, rgba(127, 29, 29, 0.16) 0%, rgba(127, 29, 29, 0) 70%)',
-                          top: '32%',
-                          left: '50%',
-                          transform: 'translate(-50%, -50%)',
-                          pointerEvents: 'none',
-                          animation: 'maroonPulseSoft 3s ease-in-out infinite'
+                          border: '2px dashed rgba(127, 29, 29, 0.3)',
+                          animation: 'dialSpinSlow 24s linear infinite'
                         }} />
-
-                        {/* Central Maroon Horology Dial Mechanism Loader */}
+                        <div style={{
+                          position: 'absolute',
+                          inset: '10px',
+                          borderRadius: '50%',
+                          border: '3px solid rgba(127, 29, 29, 0.12)',
+                          borderTopColor: 'var(--maroon-primary)',
+                          borderRightColor: 'var(--maroon-light)',
+                          animation: 'dialSpinFast 2s cubic-bezier(0.4, 0, 0.2, 1) infinite',
+                          boxShadow: '0 0 16px rgba(127, 29, 29, 0.22)'
+                        }} />
+                        <div style={{
+                          position: 'absolute',
+                          inset: '24px',
+                          borderRadius: '50%',
+                          border: '2px solid transparent',
+                          borderBottomColor: 'var(--maroon-primary)',
+                          borderLeftColor: 'rgba(127, 29, 29, 0.45)',
+                          animation: 'dialSpinReverse 3.2s ease-in-out infinite'
+                        }} />
                         <div style={{
                           position: 'relative',
-                          width: '140px',
-                          height: '140px',
+                          width: '58px',
+                          height: '58px',
+                          borderRadius: '50%',
+                          background: 'linear-gradient(135deg, #FFFFFF 0%, #FFF5F5 100%)',
+                          boxShadow: '0 4px 14px rgba(127, 29, 29, 0.25), inset 0 0 0 1px rgba(127, 29, 29, 0.2)',
                           display: 'flex',
                           alignItems: 'center',
-                          justifyContent: 'center',
-                          marginTop: '-35px'
+                          justifyContent: 'center'
                         }}>
-                          {/* Outer Dashed Chronograph Ring */}
                           <div style={{
                             position: 'absolute',
-                            inset: 0,
-                            borderRadius: '50%',
-                            border: '2px dashed rgba(127, 29, 29, 0.3)',
-                            animation: 'dialSpinSlow 24s linear infinite'
+                            top: '15px',
+                            left: '27px',
+                            width: '4px',
+                            height: '16px',
+                            background: 'var(--maroon-primary)',
+                            borderRadius: '3px',
+                            transformOrigin: 'bottom center',
+                            animation: 'maroonHandTick 12s linear infinite'
                           }} />
-
-                          {/* Middle Glowing Maroon Gradient Arc Track */}
                           <div style={{
                             position: 'absolute',
-                            inset: '10px',
-                            borderRadius: '50%',
-                            border: '3px solid rgba(127, 29, 29, 0.12)',
-                            borderTopColor: 'var(--maroon-primary)',
-                            borderRightColor: 'var(--maroon-light)',
-                            animation: 'dialSpinFast 2s cubic-bezier(0.4, 0, 0.2, 1) infinite',
-                            boxShadow: '0 0 16px rgba(127, 29, 29, 0.22)'
+                            top: '9px',
+                            left: '28px',
+                            width: '2px',
+                            height: '22px',
+                            background: 'var(--maroon-light)',
+                            borderRadius: '2px',
+                            transformOrigin: 'bottom center',
+                            animation: 'maroonHandTick 2.4s linear infinite'
                           }} />
-
-                          {/* Inner Counter-Rotating Precision Ring */}
-                          <div style={{
-                            position: 'absolute',
-                            inset: '24px',
-                            borderRadius: '50%',
-                            border: '2px solid transparent',
-                            borderBottomColor: 'var(--maroon-primary)',
-                            borderLeftColor: 'rgba(127, 29, 29, 0.45)',
-                            animation: 'dialSpinReverse 3.2s ease-in-out infinite'
-                          }} />
-
-                          {/* Center Watch Hub with Sweeping Hands */}
                           <div style={{
                             position: 'relative',
-                            width: '58px',
-                            height: '58px',
+                            width: '10px',
+                            height: '10px',
                             borderRadius: '50%',
-                            background: 'linear-gradient(135deg, #FFFFFF 0%, #FFF5F5 100%)',
-                            boxShadow: '0 4px 14px rgba(127, 29, 29, 0.25), inset 0 0 0 1px rgba(127, 29, 29, 0.2)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}>
-                            {/* Hour Hand */}
-                            <div style={{
-                              position: 'absolute',
-                              top: '15px',
-                              left: '27px',
-                              width: '4px',
-                              height: '16px',
-                              background: 'var(--maroon-primary)',
-                              borderRadius: '3px',
-                              transformOrigin: 'bottom center',
-                              animation: 'maroonHandTick 12s linear infinite'
-                            }} />
-                            {/* Minute Hand */}
-                            <div style={{
-                              position: 'absolute',
-                              top: '9px',
-                              left: '28px',
-                              width: '2px',
-                              height: '22px',
-                              background: 'var(--maroon-light)',
-                              borderRadius: '2px',
-                              transformOrigin: 'bottom center',
-                              animation: 'maroonHandTick 2.4s linear infinite'
-                            }} />
-                            {/* Center Jewel */}
-                            <div style={{
-                              position: 'relative',
-                              width: '10px',
-                              height: '10px',
-                              borderRadius: '50%',
-                              background: 'var(--maroon-dark)',
-                              border: '2px solid #FFFFFF',
-                              boxShadow: '0 0 6px rgba(127, 29, 29, 0.6)',
-                              zIndex: 4
-                            }} />
-                          </div>
-                        </div>
-
-                        {/* Status Beacon Indicator */}
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          padding: '5px 14px',
-                          borderRadius: '20px',
-                          background: 'rgba(127, 29, 29, 0.08)',
-                          border: '1px solid rgba(127, 29, 29, 0.2)',
-                          marginTop: '16px',
-                          color: 'var(--maroon-primary)',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          letterSpacing: '1px'
-                        }}>
-                          <span style={{
-                            width: '7px',
-                            height: '7px',
-                            borderRadius: '50%',
-                            background: 'var(--maroon-primary)',
-                            display: 'inline-block',
-                            animation: 'maroonBeacon 1.8s infinite'
+                            background: 'var(--maroon-dark)',
+                            border: '2px solid #FFFFFF',
+                            boxShadow: '0 0 6px rgba(127, 29, 29, 0.6)',
+                            zIndex: 4
                           }} />
-                          CURATING FEATURED TIMEPIECES...
-                        </div>
-
-                        {/* Matching Floating Glass Skeleton Pill Bar at the bottom */}
-                        <div style={{
-                          position: 'absolute',
-                          bottom: '10px',
-                          left: '10px',
-                          right: '10px',
-                          padding: '12px 14px',
-                          background: 'rgba(255, 255, 255, 0.75)',
-                          backdropFilter: 'blur(16px)',
-                          WebkitBackdropFilter: 'blur(16px)',
-                          borderRadius: '16px',
-                          border: '1px solid rgba(127, 29, 29, 0.15)',
-                          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.06)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '8px'
-                        }}>
-                          {/* Top Line Skeleton */}
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <div className="maroon-skeleton" style={{ width: '130px', height: '12px', borderRadius: '4px' }} />
-                            <div className="maroon-skeleton" style={{ width: '70px', height: '18px', borderRadius: '12px' }} />
-                          </div>
-                          {/* Title & Price Row Skeleton */}
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flexGrow: 1 }}>
-                              <div className="maroon-skeleton" style={{ width: '65%', height: '18px', borderRadius: '4px' }} />
-                              <div className="maroon-skeleton" style={{ width: '40%', height: '16px', borderRadius: '4px' }} />
-                            </div>
-                            <div className="maroon-skeleton" style={{ width: '100px', height: '34px', borderRadius: '20px', flexShrink: 0 }} />
-                          </div>
                         </div>
                       </div>
-                    ) : (
-                      <>
-                        {/* Outgoing Slide (Fading Out) */}
+
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '5px 14px',
+                        borderRadius: '20px',
+                        background: 'rgba(127, 29, 29, 0.08)',
+                        border: '1px solid rgba(127, 29, 29, 0.2)',
+                        marginTop: '18px',
+                        color: 'var(--maroon-primary)',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        letterSpacing: '1px'
+                      }}>
+                        <span style={{
+                          width: '7px',
+                          height: '7px',
+                          borderRadius: '50%',
+                          background: 'var(--maroon-primary)',
+                          display: 'inline-block',
+                          animation: 'maroonBeacon 1.8s infinite'
+                        }} />
+                        CURATING FEATURED TIMEPIECES...
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Unobstructed Full Watch Image Area */}
+                      <div style={{
+                        position: 'relative',
+                        height: '360px',
+                        background: '#F4F1F0',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px'
+                      }}>
                         {outgoingHero && (
                           <ProtectedImage
                             key={`outgoing-hero-${outgoingHero.id || 'out'}`}
@@ -402,19 +361,17 @@ export default function HomePage() {
                             className="hero-animate-fade-out"
                             style={{
                               position: 'absolute',
-                              top: 0,
-                              left: 0,
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover',
-                              borderRadius: '16px',
+                              inset: '16px',
+                              width: 'calc(100% - 32px)',
+                              height: 'calc(100% - 32px)',
+                              objectFit: 'contain',
+                              borderRadius: '14px',
                               display: 'block',
                               zIndex: 1
                             }}
                           />
                         )}
 
-                        {/* Incoming Slide (Fading / Sliding In) */}
                         {currentHero ? (
                           <ProtectedImage
                             key={`hero-img-${currentHero.id || heroIndex}-${heroIndex}`}
@@ -425,8 +382,8 @@ export default function HomePage() {
                               position: 'relative',
                               width: '100%',
                               height: '100%',
-                              objectFit: 'cover',
-                              borderRadius: '16px',
+                              objectFit: 'contain',
+                              borderRadius: '14px',
                               display: 'block',
                               zIndex: 2
                             }}
@@ -439,8 +396,6 @@ export default function HomePage() {
                             flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            background: '#F9FAFB',
-                            borderRadius: '16px',
                             color: 'var(--text-muted)',
                             padding: '24px',
                             textAlign: 'center'
@@ -454,21 +409,7 @@ export default function HomePage() {
                           </div>
                         )}
 
-                        {/* Gradual Bottom Glass Bar Overlay for Maximum Watch Image Visibility */}
-                        {currentHero && (
-                          <div style={{
-                            position: 'absolute',
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            height: '25%',
-                            background: 'linear-gradient(to top, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 100%)',
-                            pointerEvents: 'none',
-                            zIndex: 5
-                          }} />
-                        )}
-
-                        {/* Slideshow Arrow Navigation (Show if more than 1 hero watch) */}
+                        {/* Slideshow Arrow Navigation */}
                         {heroWatches.length > 1 && (
                           <>
                             <button
@@ -480,22 +421,21 @@ export default function HomePage() {
                               aria-label="Previous Slide"
                               style={{
                                 position: 'absolute',
-                                top: '40%',
+                                top: '50%',
                                 left: '12px',
                                 transform: 'translateY(-50%)',
                                 width: '38px',
                                 height: '38px',
                                 borderRadius: '50%',
-                                background: 'rgba(255, 255, 255, 0.9)',
-                                backdropFilter: 'blur(8px)',
-                                border: '1px solid rgba(0, 0, 0, 0.1)',
-                                color: 'var(--text-primary)',
+                                background: 'rgba(255, 255, 255, 0.92)',
+                                border: '1px solid rgba(127, 29, 29, 0.16)',
+                                color: 'var(--maroon-primary)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 cursor: 'pointer',
                                 zIndex: 10,
-                                boxShadow: '0 4px 14px rgba(0,0,0,0.15)',
+                                boxShadow: '0 4px 14px rgba(0,0,0,0.14)',
                                 transition: 'all 0.2s ease'
                               }}
                             >
@@ -511,22 +451,21 @@ export default function HomePage() {
                               aria-label="Next Slide"
                               style={{
                                 position: 'absolute',
-                                top: '40%',
+                                top: '50%',
                                 right: '12px',
                                 transform: 'translateY(-50%)',
                                 width: '38px',
                                 height: '38px',
                                 borderRadius: '50%',
-                                background: 'rgba(255, 255, 255, 0.9)',
-                                backdropFilter: 'blur(8px)',
-                                border: '1px solid rgba(0, 0, 0, 0.1)',
-                                color: 'var(--text-primary)',
+                                background: 'rgba(255, 255, 255, 0.92)',
+                                border: '1px solid rgba(127, 29, 29, 0.16)',
+                                color: 'var(--maroon-primary)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 cursor: 'pointer',
                                 zIndex: 10,
-                                boxShadow: '0 4px 14px rgba(0,0,0,0.15)',
+                                boxShadow: '0 4px 14px rgba(0,0,0,0.14)',
                                 transition: 'all 0.2s ease'
                               }}
                             >
@@ -534,135 +473,123 @@ export default function HomePage() {
                             </button>
                           </>
                         )}
+                      </div>
 
-                        {/* Gradual Overlay Text & Content inside Glass Floating Pill Bar */}
-                        {currentHero && (
-                          <div
-                            key={`hero-text-${currentHero.id || heroIndex}-${heroIndex}`}
-                            className="hero-text-animate"
-                            style={{
-                              position: 'absolute',
-                              bottom: '10px',
-                              left: '10px',
-                              right: '10px',
-                              padding: '10px 14px',
-                              background: 'rgba(255, 255, 255, 0.38)',
-                              backdropFilter: 'blur(16px)',
-                              WebkitBackdropFilter: 'blur(16px)',
-                              borderRadius: '16px',
-                              border: '1px solid rgba(255, 255, 255, 0.55)',
-                              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
-                              zIndex: 8,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '4px'
-                            }}
-                          >
-                            {/* Top Line: Label & Condition Badge */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <div style={{
-                                fontSize: '0.72rem',
-                                color: '#111827',
-                                fontWeight: 800,
-                                letterSpacing: '1.2px',
-                                textTransform: 'uppercase'
+                      {/* Branded Watch Info Panel Below Image (Never Covers the Watch) */}
+                      {currentHero && (
+                        <div
+                          key={`hero-text-${currentHero.id || heroIndex}-${heroIndex}`}
+                          className="hero-text-animate"
+                          style={{
+                            padding: '18px 22px 16px',
+                            background: '#FFFFFF',
+                            borderTop: '2px solid rgba(127, 29, 29, 0.12)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                            <div style={{
+                              fontSize: '0.72rem',
+                              color: 'var(--maroon-primary)',
+                              fontWeight: 800,
+                              letterSpacing: '1.4px',
+                              textTransform: 'uppercase'
+                            }}>
+                              FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
+                            </div>
+
+                            {currentHero.condition && (
+                              <span style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '3px 10px',
+                                borderRadius: '12px',
+                                background: currentHero.condition === 'Brand New' ? 'var(--maroon-primary)' : '#FFF5F5',
+                                color: currentHero.condition === 'Brand New' ? '#FFFFFF' : 'var(--maroon-primary)',
+                                border: '1px solid var(--border-subtle)',
+                                letterSpacing: '0.4px'
                               }}>
-                                FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
-                              </div>
-
-                              {currentHero.condition && (
-                                <span style={{
-                                  fontSize: '0.68rem',
-                                  fontWeight: 700,
-                                  padding: '3px 10px',
-                                  borderRadius: '12px',
-                                  background: currentHero.condition === 'Brand New' ? 'var(--maroon-primary)' : 'rgba(17, 24, 39, 0.08)',
-                                  color: currentHero.condition === 'Brand New' ? '#FFFFFF' : 'var(--maroon-primary)',
-                                  border: '1px solid var(--border-subtle)',
-                                  letterSpacing: '0.5px'
-                                }}>
-                                  {currentHero.condition}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Title & Price Row */}
-                            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px' }}>
-                              <div>
-                                <Link
-                                  to={`/watch/${currentHero.id}`}
-                                  className="font-serif"
-                                  style={{
-                                    fontSize: '1.25rem',
-                                    fontWeight: 800,
-                                    color: '#111827',
-                                    display: 'block',
-                                    textDecoration: 'none',
-                                    lineHeight: '1.3'
-                                  }}
-                                >
-                                  {currentHero.name}
-                                </Link>
-                                {(() => {
-                                  const heroSale = getSaleInfo(currentHero);
-                                  return (
-                                    <div className="sale-price-wrap" style={{ marginTop: '2px', fontSize: '1.2rem' }}>
-                                      {heroSale.isOnSale && (
-                                        <span className="price-original" style={{ fontSize: '0.92rem' }}>
-                                          {formatPrice(heroSale.originalPrice)}
-                                        </span>
-                                      )}
-                                      <span className="price-sale">{formatPrice(currentHero.price)}</span>
-                                      {heroSale.isOnSale && (
-                                        <span className="badge-sale">SALE</span>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-
-                              <Link
-                                to={`/watch/${currentHero.id}`}
-                                className="btn btn-maroon"
-                                style={{
-                                  fontSize: '0.82rem',
-                                  padding: '8px 16px',
-                                  borderRadius: '20px',
-                                  flexShrink: 0
-                                }}
-                              >
-                                View Details <ArrowRight size={14} />
-                              </Link>
-                            </div>
-
-                            {/* Pagination Indicator Dots */}
-                            {heroWatches.length > 1 && (
-                              <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', marginTop: '4px' }}>
-                                {heroWatches.map((_, idx) => (
-                                  <button
-                                    key={idx}
-                                    type="button"
-                                    onClick={() => handleDotClick(idx)}
-                                    aria-label={`Go to slide ${idx + 1}`}
-                                    style={{
-                                      width: idx === heroIndex ? '22px' : '6px',
-                                      height: '6px',
-                                      borderRadius: '3px',
-                                      background: idx === heroIndex ? 'var(--maroon-primary)' : 'rgba(0, 0, 0, 0.25)',
-                                      border: 'none',
-                                      padding: 0,
-                                      cursor: 'pointer',
-                                      transition: 'all 0.3s ease'
-                                    }}
-                                  />
-                                ))}
-                              </div>
+                                {currentHero.condition}
+                              </span>
                             )}
                           </div>
-                        )}
-                      </>
-                    )}
-                  </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
+                            <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                              <Link
+                                to={`/watch/${currentHero.id}`}
+                                className="font-serif"
+                                style={{
+                                  fontSize: '1.22rem',
+                                  fontWeight: 800,
+                                  color: 'var(--text-primary)',
+                                  display: 'block',
+                                  textDecoration: 'none',
+                                  lineHeight: '1.3'
+                                }}
+                              >
+                                {currentHero.name}
+                              </Link>
+                              {(() => {
+                                const heroSale = getSaleInfo(currentHero);
+                                return (
+                                  <div className="sale-price-wrap" style={{ marginTop: '4px', fontSize: '1.18rem' }}>
+                                    {heroSale.isOnSale && (
+                                      <span className="price-original" style={{ fontSize: '0.92rem' }}>
+                                        {formatPrice(heroSale.originalPrice)}
+                                      </span>
+                                    )}
+                                    <span className="price-sale">{formatPrice(currentHero.price)}</span>
+                                    {heroSale.isOnSale && (
+                                      <span className="badge-sale">SALE</span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+
+                            <Link
+                              to={`/watch/${currentHero.id}`}
+                              className="btn btn-maroon"
+                              style={{
+                                fontSize: '0.84rem',
+                                padding: '10px 18px',
+                                borderRadius: '22px',
+                                flexShrink: 0
+                              }}
+                            >
+                              View Details <ArrowRight size={14} />
+                            </Link>
+                          </div>
+
+                          {heroWatches.length > 1 && (
+                            <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', marginTop: '4px' }}>
+                              {heroWatches.map((_, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => handleDotClick(idx)}
+                                  aria-label={`Go to slide ${idx + 1}`}
+                                  style={{
+                                    width: idx === heroIndex ? '22px' : '6px',
+                                    height: '6px',
+                                    borderRadius: '3px',
+                                    background: idx === heroIndex ? 'var(--maroon-primary)' : 'rgba(127, 29, 29, 0.2)',
+                                    border: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.3s ease'
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </ScrollReveal>
@@ -945,8 +872,8 @@ export default function HomePage() {
         @media (min-width: 768px) {
           .new-arrivals-grid-container {
             display: grid !important;
-            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
-            gap: 24px !important;
+            grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)) !important;
+            gap: 26px !important;
             overflow-x: visible !important;
             padding: 8px 0 !important;
           }

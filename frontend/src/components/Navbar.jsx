@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ShieldCheck, LogOut, LayoutDashboard, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import WatchLabLogo from './WatchLabLogo';
+import WatchLabBrand from './WatchLabBrand';
 
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -80,38 +80,8 @@ export default function Navbar() {
         height: '72px'
       }}>
         {/* Brand Logo */}
-        <Link to="/" className="brand-logo-link" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            <WatchLabLogo size={44} style={{
-              boxShadow: '0 0 15px rgba(255, 215, 0, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.9)',
-              borderRadius: '50%',
-              transition: 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
-            }} />
-          </div>
-          <div>
-            <div style={{
-              fontSize: '1.35rem',
-              fontWeight: 800,
-              letterSpacing: '0.8px',
-              color: '#FFFFFF',
-              textShadow: '0 2px 10px rgba(0,0,0,0.4)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}>
-              WATCH LAB
-            </div>
-            <div style={{
-              fontSize: '0.62rem',
-              color: 'rgba(255, 255, 255, 0.85)',
-              letterSpacing: '3px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              marginTop: '-3px'
-            }}>
-              CEBU • PHILIPPINES
-            </div>
-          </div>
+        <Link to="/" className="brand-logo-link" aria-label="Watch Lab Cebu Home" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+          <WatchLabBrand markHeight={36} fontSize="0.96rem" gap={12} />
         </Link>
 
         {/* Desktop Navigation */}
@@ -322,8 +292,12 @@ export default function Navbar() {
           transform: translateY(-1px);
         }
 
-        .brand-logo-link:hover img, .brand-logo-link:hover svg {
-          transform: scale(1.06);
+        .brand-logo-link .watchlab-brand-lockup {
+          transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .brand-logo-link:hover .watchlab-brand-lockup {
+          transform: scale(1.04);
         }
 
         @media (min-width: 868px) {

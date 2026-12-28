@@ -1,56 +1,82 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { MessageSquare, Eye } from 'lucide-react';
-import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
+import { formatPrice, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from './ProtectedImage';
 
 export default function WatchCard({ watch, viewMode, about = null }) {
+  const navigate = useNavigate();
   const isAvailable = watch.stock > 0;
   const isList = viewMode === 'list';
   const sale = getSaleInfo(watch);
   const messengerUrl = getMessengerUrl(watch.name, watch.price, about);
 
+  const openWatch = () => navigate(`/watch/${watch.id}`);
+
+  const handleCardKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openWatch();
+    }
+  };
+
   return (
-    <div className={`glass-card watch-card ${isList ? 'watch-card-list' : ''}`} style={{
-      display: 'flex',
-      flexDirection: isList ? 'row' : 'column',
-      overflow: 'hidden',
-      height: '100%',
-      position: 'relative'
-    }}>
-      {/* Top Image Container - Clean Unobstructed Photo */}
+    <div
+      className={`glass-card watch-card ${isList ? 'watch-card-list' : ''}`}
+      role="link"
+      tabIndex={0}
+      aria-label={`View details for ${watch.brand} ${watch.name}`}
+      onClick={openWatch}
+      onKeyDown={handleCardKeyDown}
+      style={{
+        display: 'flex',
+        flexDirection: isList ? 'row' : 'column',
+        overflow: 'hidden',
+        height: '100%',
+        position: 'relative',
+        cursor: 'pointer'
+      }}
+    >
+      {/* Top Image Container - Zoomed Out With Breathing Space */}
       <div className="watch-card-img-container" style={{
         position: 'relative',
-        width: isList ? '130px' : '100%',
-        minWidth: isList ? '130px' : undefined,
-        height: isList ? '130px' : undefined,
-        paddingTop: isList ? 0 : '80%', // 4:3 Aspect Ratio for Grid
-        background: '#F9FAFB',
+        width: isList ? '138px' : '100%',
+        minWidth: isList ? '138px' : undefined,
+        height: isList ? '138px' : undefined,
+        paddingTop: isList ? 0 : '88%',
+        background: '#F4F1F0',
         overflow: 'hidden',
         flexShrink: 0
       }}>
-        <ProtectedImage
-          src={getImageUrl(watch.image_url)}
-          alt={watch.name}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover'
-          }}
-        />
+        <div style={{
+          position: 'absolute',
+          inset: isList ? '8px' : '14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}>
+          <ProtectedImage
+            src={getImageUrl(watch.image_url)}
+            alt={watch.name}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              borderRadius: '10px'
+            }}
+          />
+        </div>
       </div>
 
-      {/* Card Content Body */}
+      {/* Card Content Body - Generous Breathing Space */}
       <div className="watch-card-body" style={{
-        padding: isList ? '14px 18px' : '20px',
+        padding: isList ? '16px 20px' : '22px 22px 20px',
         display: 'flex',
         flexDirection: 'column',
         flexGrow: 1,
         justifyContent: 'space-between',
-        gap: isList ? '8px' : '14px'
+        gap: isList ? '10px' : '16px'
       }}>
         <div>
           {/* Top Line: Brand & Gender */}
@@ -59,10 +85,10 @@ export default function WatchCard({ watch, viewMode, about = null }) {
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '8px',
-            marginBottom: '4px'
+            marginBottom: '8px'
           }}>
             <div style={{
-              fontSize: '0.75rem',
+              fontSize: '0.74rem',
               fontWeight: 800,
               color: 'var(--maroon-primary)',
               letterSpacing: '1.5px',
@@ -77,7 +103,7 @@ export default function WatchCard({ watch, viewMode, about = null }) {
                 fontWeight: 700,
                 color: 'var(--text-secondary)',
                 background: '#F3F4F6',
-                padding: '2px 8px',
+                padding: '3px 9px',
                 borderRadius: '10px',
                 letterSpacing: '0.5px',
                 textTransform: 'uppercase',
@@ -90,11 +116,11 @@ export default function WatchCard({ watch, viewMode, about = null }) {
 
           {/* Watch Title */}
           <h3 className="font-serif watch-card-title" style={{
-            fontSize: isList ? '1.05rem' : '1.15rem',
+            fontSize: isList ? '1.05rem' : '1.14rem',
             fontWeight: 700,
             color: 'var(--text-primary)',
-            lineHeight: '1.35',
-            marginBottom: '4px',
+            lineHeight: '1.4',
+            marginBottom: '8px',
             display: '-webkit-box',
             WebkitLineClamp: isList ? 1 : 2,
             WebkitBoxOrient: 'vertical',
@@ -106,7 +132,7 @@ export default function WatchCard({ watch, viewMode, about = null }) {
           {/* Price */}
           <div className="watch-card-price sale-price-wrap" style={{
             fontSize: isList ? '1.2rem' : '1.35rem',
-            marginBottom: isList ? '6px' : '10px'
+            marginBottom: isList ? '10px' : '14px'
           }}>
             {sale.isOnSale ? (
               <>
@@ -121,31 +147,29 @@ export default function WatchCard({ watch, viewMode, about = null }) {
             )}
           </div>
 
-          {/* Creative Badges Container inside Card Body */}
+          {/* Badges Container inside Card Body */}
           <div className="watch-card-badges" style={{
             display: 'flex',
             flexWrap: 'wrap',
-            gap: '6px',
+            gap: '8px',
             alignItems: 'center'
           }}>
-            {/* Condition Badge */}
             {watch.condition === 'Brand New' ? (
-              <span className="badge badge-brand-new" style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px' }}>
+              <span className="badge badge-brand-new" style={{ fontSize: '0.72rem', padding: '4px 11px', borderRadius: '20px' }}>
                 Brand New
               </span>
             ) : (
-              <span className="badge badge-pre-owned" style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px' }}>
+              <span className="badge badge-pre-owned" style={{ fontSize: '0.72rem', padding: '4px 11px', borderRadius: '20px' }}>
                 Pre-Owned
               </span>
             )}
 
-            {/* Stock Badge */}
             {isAvailable ? (
-              <span className="badge badge-available" style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px' }}>
+              <span className="badge badge-available" style={{ fontSize: '0.72rem', padding: '4px 11px', borderRadius: '20px' }}>
                 Available ({watch.stock})
               </span>
             ) : (
-              <span className="badge badge-sold-out" style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px' }}>
+              <span className="badge badge-sold-out" style={{ fontSize: '0.72rem', padding: '4px 11px', borderRadius: '20px' }}>
                 Sold Out
               </span>
             )}
@@ -156,15 +180,16 @@ export default function WatchCard({ watch, viewMode, about = null }) {
         <div className="watch-card-actions" style={{
           display: 'grid',
           gridTemplateColumns: messengerUrl ? '1fr 1fr' : '1fr',
-          gap: '10px',
+          gap: '12px',
           marginTop: 'auto',
-          paddingTop: isList ? '8px' : '12px',
+          paddingTop: isList ? '10px' : '14px',
           borderTop: '1px solid var(--border-glass)'
         }}>
           <Link
             to={`/watch/${watch.id}`}
+            onClick={(e) => e.stopPropagation()}
             className="btn btn-secondary"
-            style={{ fontSize: '0.82rem', padding: isList ? '8px 6px' : '10px 8px' }}
+            style={{ fontSize: '0.84rem', padding: isList ? '8px 8px' : '10px 10px' }}
           >
             <Eye size={15} /> Details
           </Link>
@@ -174,10 +199,11 @@ export default function WatchCard({ watch, viewMode, about = null }) {
               href={messengerUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
               className="btn"
               style={{
-                fontSize: '0.82rem',
-                padding: isList ? '8px 6px' : '10px 8px',
+                fontSize: '0.84rem',
+                padding: isList ? '8px 8px' : '10px 10px',
                 background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
                 color: '#FFFFFF'
               }}

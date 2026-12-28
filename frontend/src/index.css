@@ -146,8 +146,12 @@ body {
   transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), filter 0.4s ease !important;
 }
 
-.glass-card:hover img, .watch-card:hover img {
-  transform: scale(1.08) !important;
+.glass-card:hover img {
+  transform: scale(1.06) !important;
+}
+
+.watch-card:hover img {
+  transform: scale(1.04) !important;
 }
 
 /* Buttons with Satisfying Elastic Physics */

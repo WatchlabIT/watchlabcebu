@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Phone, MessageSquare, Instagram, Facebook, ShieldCheck, MapPin, ExternalLink, Mail } from 'lucide-react';
 import { fetchAboutSettings } from '../utils/api';
 import { getWhatsAppUrl, isSafeExternalUrl } from '../utils/format';
-import WatchLabLogo from './WatchLabLogo';
+import WatchLabBrand from './WatchLabBrand';
 
 export default function Footer() {
   const [about, setAbout] = useState(null);
@@ -31,14 +31,14 @@ export default function Footer() {
   const ttUrl = about && about.tiktok_url !== undefined ? about.tiktok_url : 'https://www.tiktok.com/@watchlab_cebu';
   const fbUrl = about && about.facebook_url !== undefined ? about.facebook_url : 'https://www.facebook.com/p/Watch-Lab-Cebu-61571550718463/';
   return (
-    <footer style={{
-      background: '#FFFFFF',
-      borderTop: '2px solid var(--maroon-primary)',
+    <footer className="site-footer" style={{
+      background: 'linear-gradient(135deg, rgba(74, 9, 9, 0.96) 0%, rgba(120, 16, 16, 0.94) 50%, rgba(55, 6, 6, 0.98) 100%)',
+      borderTop: '1px solid rgba(255, 255, 255, 0.14)',
       paddingTop: '64px',
       paddingBottom: '32px',
       marginTop: '80px',
-      color: 'var(--text-secondary)',
-      boxShadow: '0 -10px 30px rgba(127, 29, 29, 0.04)'
+      color: 'rgba(255, 255, 255, 0.86)',
+      boxShadow: '0 -10px 32px rgba(40, 5, 5, 0.28)'
     }}>
       <div className="container">
         <div style={{
@@ -49,35 +49,32 @@ export default function Footer() {
         }}>
           {/* Column 1: Brand & Philosophy */}
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-              <WatchLabLogo size={40} />
-              <span className="font-serif gradient-text" style={{ fontSize: '1.3rem', fontWeight: 700 }}>
-                WATCH LAB CEBU
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: 'var(--maroon-primary)', fontWeight: 600 }}>
-              <ShieldCheck size={16} /> Certified Authenticity Guarantee
+            <Link to="/" aria-label="Watch Lab Cebu Home" style={{ textDecoration: 'none', display: 'inline-flex', marginBottom: '18px' }}>
+              <WatchLabBrand markHeight={38} fontSize="1rem" gap={12} />
+            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem', color: 'rgba(255, 255, 255, 0.88)', fontWeight: 600 }}>
+              <ShieldCheck size={16} color="#FFFFFF" /> Certified Authenticity Guarantee
             </div>
           </div>
 
           {/* Column 2: Navigation Links */}
           <div>
-            <h4 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 700, marginBottom: '20px', letterSpacing: '0.5px' }}>
+            <h4 style={{ color: '#FFFFFF', fontSize: '1rem', fontWeight: 700, marginBottom: '20px', letterSpacing: '0.5px' }}>
               Navigation
             </h4>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.9rem' }}>
               <li>
-                <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.2s' }}>
+                <Link to="/" className="footer-link">
                   Home Page
                 </Link>
               </li>
               <li>
-                <Link to="/collection" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.2s' }}>
+                <Link to="/collection" className="footer-link">
                   Watch Collection
                 </Link>
               </li>
               <li>
-                <Link to="/about" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.2s' }}>
+                <Link to="/about" className="footer-link">
                   About Watch Lab Cebu
                 </Link>
               </li>
@@ -86,34 +83,34 @@ export default function Footer() {
 
           {/* Column 3: Contact Details */}
           <div>
-            <h4 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 700, marginBottom: '20px', letterSpacing: '0.5px' }}>
+            <h4 style={{ color: '#FFFFFF', fontSize: '1rem', fontWeight: 700, marginBottom: '20px', letterSpacing: '0.5px' }}>
               Contact & Location
             </h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '0.9rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '0.9rem', color: 'rgba(255, 255, 255, 0.86)' }}>
               {locationText && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <MapPin size={18} color="var(--maroon-primary)" />
+                  <MapPin size={18} color="#FFFFFF" />
                   <span>{locationText}</span>
                 </div>
               )}
               {phoneText && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Phone size={18} color="var(--maroon-primary)" />
+                  <Phone size={18} color="#FFFFFF" />
                   <span>{phoneText}</span>
                 </div>
               )}
               {emailText && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Mail size={18} color="var(--maroon-primary)" />
-                  <a href={`mailto:${emailText}`} style={{ color: 'var(--maroon-primary)', textDecoration: 'none', fontWeight: 600 }}>
+                  <Mail size={18} color="#FFFFFF" />
+                  <a href={`mailto:${emailText}`} className="footer-link" style={{ color: '#FFFFFF', fontWeight: 600 }}>
                     {emailText}
                   </a>
                 </div>
               )}
               {whatsappUrl && whatsappDigits && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <MessageSquare size={18} color="var(--maroon-primary)" />
-                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--maroon-primary)', textDecoration: 'none', fontWeight: 600 }}>
+                  <MessageSquare size={18} color="#FFFFFF" />
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="footer-link" style={{ color: '#FFFFFF', fontWeight: 600 }}>
                     WhatsApp (+{whatsappDigits})
                   </a>
                 </div>
@@ -123,7 +120,7 @@ export default function Footer() {
 
           {/* Column 4: Social Media Presence */}
           <div>
-            <h4 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 700, marginBottom: '20px', letterSpacing: '0.5px' }}>
+            <h4 style={{ color: '#FFFFFF', fontSize: '1rem', fontWeight: 700, marginBottom: '20px', letterSpacing: '0.5px' }}>
               Connect With Us
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -132,10 +129,9 @@ export default function Footer() {
                   href={igUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-secondary"
-                  style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
+                  className="btn footer-social-btn"
                 >
-                  <Instagram size={18} color="#E4405F" /> Instagram <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+                  <Instagram size={18} color="#FFFFFF" /> Instagram <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.7 }} />
                 </a>
               )}
               {isSafeExternalUrl(ttUrl) && (
@@ -143,13 +139,12 @@ export default function Footer() {
                   href={ttUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-secondary"
-                  style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
+                  className="btn footer-social-btn"
                 >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#EE1D52' }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#FFFFFF' }}>
                     <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 11-5.2-1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V5.9a6.34 6.34 0 00-1-.08 6.34 6.34 0 106.34 6.34V9.05a8.28 8.28 0 005.15 1.78V7.37a4.85 4.85 0 01-1.26-.68z" />
                   </svg>
-                  TikTok <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+                  TikTok <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.7 }} />
                 </a>
               )}
               {isSafeExternalUrl(fbUrl) && (
@@ -157,10 +152,9 @@ export default function Footer() {
                   href={fbUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-secondary"
-                  style={{ justifyContent: 'flex-start', padding: '10px 16px', fontSize: '0.85rem' }}
+                  className="btn footer-social-btn"
                 >
-                  <Facebook size={18} color="#1877F2" /> Facebook <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+                  <Facebook size={18} color="#FFFFFF" /> Facebook <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.7 }} />
                 </a>
               )}
             </div>
@@ -168,7 +162,7 @@ export default function Footer() {
         </div>
 
         {/* Divider */}
-        <div style={{ height: '1px', background: 'var(--border-glass)', margin: '32px 0' }} />
+        <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.16)', margin: '32px 0' }} />
 
         {/* Bottom copyright */}
         <div style={{
@@ -178,7 +172,7 @@ export default function Footer() {
           justifyContent: 'space-between',
           gap: '16px',
           fontSize: '0.85rem',
-          color: 'var(--text-muted)'
+          color: 'rgba(255, 255, 255, 0.72)'
         }}>
           <div>
             © 2025 Watch Lab Cebu. All Rights Reserved.
@@ -188,6 +182,32 @@ export default function Footer() {
           </div>
         </div>
       </div>
+
+      <style>{`
+        .footer-link {
+          color: rgba(255, 255, 255, 0.82);
+          text-decoration: none;
+          transition: color 0.2s ease, opacity 0.2s ease;
+        }
+        .footer-link:hover {
+          color: #FFFFFF;
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+        .footer-social-btn {
+          justify-content: flex-start;
+          padding: 10px 16px;
+          font-size: 0.85rem;
+          background: rgba(255, 255, 255, 0.1);
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          color: #FFFFFF;
+        }
+        .footer-social-btn:hover {
+          background: rgba(255, 255, 255, 0.2);
+          border-color: rgba(255, 255, 255, 0.45);
+          color: #FFFFFF;
+        }
+      `}</style>
     </footer>
   );
 }

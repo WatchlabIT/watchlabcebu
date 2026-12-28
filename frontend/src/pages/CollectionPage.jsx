@@ -179,20 +179,21 @@ export default function CollectionPage() {
       });
     }
 
-    // 4. Gender Filter
+    // 4. Gender Filter (strict exact match on each watch's gender field)
     if (selectedGender !== 'All') {
-      const g = selectedGender.toLowerCase();
+      const g = selectedGender.trim().toLowerCase();
       result = result.filter(w => {
-        const watchGender = (w.gender || '').toLowerCase();
-        const fullText = `${w.name} ${w.description} ${w.brand}`.toLowerCase();
+        const watchGender = (w.gender || '').trim().toLowerCase();
         if (g === 'unisex') {
-          return watchGender.includes('unisex') || fullText.includes('unisex');
-        } else if (g === 'women' || g === 'female') {
-          return watchGender.includes('women') || watchGender.includes('female') || fullText.includes('women') || fullText.includes('lady');
-        } else if (g === 'men' || g === 'male') {
-          return !watchGender.includes('women') && !fullText.includes('women') && !fullText.includes('ladies');
+          return watchGender === 'unisex';
         }
-        return true;
+        if (g === 'women' || g === 'female') {
+          return watchGender === 'women' || watchGender === 'female';
+        }
+        if (g === 'men' || g === 'male') {
+          return watchGender === 'men' || watchGender === 'male';
+        }
+        return watchGender === g;
       });
     }
 

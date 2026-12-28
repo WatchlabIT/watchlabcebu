@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ShieldCheck, ChevronLeft, ChevronRight, CheckCircle2, MessageSquare, MapPin, Sparkles, Filter, X, Eye, RefreshCw } from 'lucide-react';
+import { ShieldCheck, RefreshCw } from 'lucide-react';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
 import { fetchTransactions } from '../utils/api';
-import { getImageUrl, getMessengerUrl } from '../utils/format';
+import { getImageUrl } from '../utils/format';
 
 export default function TransactionsPage() {
   const [activeFilter, setActiveFilter] = useState('All');
-  const [selectedTx, setSelectedTx] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -63,7 +61,7 @@ export default function TransactionsPage() {
             textTransform: 'uppercase',
             marginBottom: '10px'
           }}>
-            <ShieldCheck size={18} color="var(--maroon-primary)" /> CLIENT HANDOVERS & PROOF OF LEGITIMACY
+            <ShieldCheck size={18} color="var(--maroon-primary)" /> CLIENT HANDOVERS
           </div>
 
           <div style={{
@@ -79,27 +77,8 @@ export default function TransactionsPage() {
               letterSpacing: '-0.5px',
               margin: 0
             }}>
-              RECENT TRANSACTIONS
+              Recent Transactions
             </h1>
-
-            {/* Transaction Count Pill & Nav Buttons */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{
-                background: '#FFFFFF',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: '30px',
-                padding: '8px 20px',
-                fontSize: '0.9rem',
-                fontWeight: 700,
-                color: 'var(--text-primary)',
-                boxShadow: 'var(--shadow-lux)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}>
-                <Sparkles size={16} color="var(--maroon-primary)" /> {transactions.length} Verified Transactions
-              </div>
-            </div>
           </div>
 
           <p style={{ marginTop: '16px', color: 'var(--text-secondary)', fontSize: '1rem', maxWidth: '680px' }}>
@@ -148,13 +127,11 @@ export default function TransactionsPage() {
               <ScrollReveal key={tx.id} animation="up" delay={(idx % 4) * 80}>
                 <div
                   className="glass-card"
-                  onClick={() => setSelectedTx(tx)}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
                     borderRadius: '16px',
                     overflow: 'hidden',
-                    cursor: 'pointer',
                     position: 'relative'
                   }}
                 >
@@ -234,104 +211,6 @@ export default function TransactionsPage() {
                 </div>
               </ScrollReveal>
             ))}
-          </div>
-        )}
-
-        {/* Modal Detail View */}
-        {selectedTx && (
-          <div
-            onClick={() => setSelectedTx(null)}
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: 'rgba(0, 0, 0, 0.85)',
-              backdropFilter: 'blur(10px)',
-              zIndex: 2000,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '24px'
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="glass-card"
-              style={{
-                maxWidth: '650px',
-                width: '100%',
-                borderRadius: '24px',
-                overflow: 'hidden',
-                position: 'relative',
-                background: '#FFFFFF'
-              }}
-            >
-              <button
-                onClick={() => setSelectedTx(null)}
-                style={{
-                  position: 'absolute',
-                  top: '16px',
-                  right: '16px',
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  background: 'rgba(0, 0, 0, 0.7)',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  cursor: 'pointer',
-                  zIndex: 10,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                <X size={20} />
-              </button>
-
-              <div style={{ position: 'relative', width: '100%', height: '360px', background: '#000' }}>
-                <ProtectedImage
-                  src={getImageUrl(selectedTx.image_url || selectedTx.image)}
-                  alt={selectedTx.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              </div>
-
-              <div style={{ padding: '28px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--maroon-primary)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '6px' }}>
-                  <MapPin size={14} /> {selectedTx.location} • {selectedTx.category}
-                </div>
-                <h2 className="font-serif" style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '8px', color: 'var(--text-primary)' }}>
-                  {selectedTx.title}
-                </h2>
-                <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--maroon-primary)', marginBottom: '16px' }}>
-                  {selectedTx.subtitle}
-                </div>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6', marginBottom: '24px' }}>
-                  {selectedTx.note}
-                </p>
-
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <a
-                    href={getMessengerUrl()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn"
-                    style={{
-                      flex: 1,
-                      padding: '12px 20px',
-                      borderRadius: '25px',
-                      background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-                      color: '#FFFFFF',
-                      fontSize: '0.95rem'
-                    }}
-                  >
-                    <MessageSquare size={18} /> Inquire About Similar Watches
-                  </a>
-                </div>
-              </div>
-            </div>
           </div>
         )}
       </div>

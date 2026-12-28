@@ -86,19 +86,16 @@ export default function FloatingAiAgent() {
   useEffect(() => {
     if (messages.length === 0) {
       const watchCountText = watches.length > 0 ? `all ${watches.length}` : 'all active';
-      const brandLabel = managedBrands.length > 1
-        ? `${managedBrands.slice(0, -1).join(', ')}, or ${managedBrands[managedBrands.length - 1]}`
-        : (managedBrands[0] || 'luxury');
       setMessages([
         {
           id: 'welcome-1',
           role: 'assistant',
-          content: `Hello! 👋 Welcome to WatchLab Cebu.\n\nI am your **AI Watch Specialist**. I have live access to **${watchCountText} watches** in our current collection.\n\nAsk me anything about our ${brandLabel} timepieces — pricing, stock, or conditions!`,
+          content: `Hello! 👋 Welcome to WatchLab Cebu.\n\nI am your **AI Watch Specialist**. I have live access to **${watchCountText} watches** in our current collection.`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
     }
-  }, [watches, managedBrands]);
+  }, [watches]);
 
   // Scroll to bottom of chat
   const scrollToBottom = () => {
