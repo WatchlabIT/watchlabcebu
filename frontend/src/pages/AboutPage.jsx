@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin, CheckCircle2, MessageSquare, Instagram, Facebook, Phone, Mail } from 'lucide-react';
 import ScrollReveal from '../components/ScrollReveal';
+import MessengerIcon from '../components/MessengerIcon';
 import { fetchAboutSettings } from '../utils/api';
 import { getWhatsAppUrl, getMessengerUrl, getImageUrl, isSafeExternalUrl } from '../utils/format';
 
@@ -212,7 +213,7 @@ export default function AboutPage() {
                           fontWeight: 700
                         }}
                       >
-                        <MessageSquare size={16} /> Chat on Messenger
+                        <MessengerIcon size={17} /> Chat on Messenger
                       </a>
                     )}
                     {whatsappLink && (

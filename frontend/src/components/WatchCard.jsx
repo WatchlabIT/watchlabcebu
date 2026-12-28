@@ -1,8 +1,9 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MessageSquare, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { formatPrice, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from './ProtectedImage';
+import MessengerIcon from './MessengerIcon';
 
 export default function WatchCard({ watch, viewMode, about = null }) {
   const navigate = useNavigate();
@@ -204,7 +205,7 @@ export default function WatchCard({ watch, viewMode, about = null }) {
               }}
               title="Inquire about this watch on Facebook Messenger"
             >
-              <MessageSquare size={15} /> Chat
+              <MessengerIcon size={16} /> Chat
             </a>
           )}
         </div>

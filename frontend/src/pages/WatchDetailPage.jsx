@@ -4,6 +4,7 @@ import { ArrowLeft, MessageSquare, ShieldCheck, AlertCircle } from 'lucide-react
 import { fetchWatchById, fetchAboutSettings } from '../utils/api';
 import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from '../components/ProtectedImage';
+import MessengerIcon from '../components/MessengerIcon';
 
 export default function WatchDetailPage() {
   const { id } = useParams();
@@ -275,7 +276,7 @@ export default function WatchDetailPage() {
                       color: '#FFFFFF'
                     }}
                   >
-                    <MessageSquare size={22} /> Chat About This Watch on Messenger
+                    <MessengerIcon size={22} /> Chat About This Watch on Messenger
                   </a>
                 )}
                 {whatsappUrl && (

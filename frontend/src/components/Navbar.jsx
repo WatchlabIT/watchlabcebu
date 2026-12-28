@@ -81,7 +81,7 @@ export default function Navbar() {
       }}>
         {/* Brand Logo */}
         <Link to="/" className="brand-logo-link" aria-label="Watch Lab Cebu Home" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
-          <WatchLabBrand height={40} />
+          <WatchLabBrand height={38} />
         </Link>
 
         {/* Desktop Navigation */}

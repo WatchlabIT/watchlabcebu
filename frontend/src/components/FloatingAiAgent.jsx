@@ -2,8 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   MessageSquare, X, Bot, Sparkles, Send, Trash2,
-  ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2, MessageCircle
+  ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2
 } from 'lucide-react';
+import MessengerIcon from './MessengerIcon';
 import { fetchWatches, fetchManagedBrands, fetchAboutSettings, fetchTransactions } from '../utils/api';
 import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo, isSafeExternalUrl } from '../utils/format';
 import {
@@ -933,7 +934,7 @@ export default function FloatingAiAgent() {
                       rel="noopener noreferrer"
                       style={{ color: '#0084FF', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
                     >
-                      <MessageCircle size={12} /> Messenger
+                      <MessengerIcon size={13} /> Messenger
                     </a>
                   )}
                   {messengerLink && whatsappLink && <span>•</span>}

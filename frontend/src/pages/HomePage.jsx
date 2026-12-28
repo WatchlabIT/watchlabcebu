@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, MessageSquare, Sparkles, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Sparkles, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
 import WatchCard from '../components/WatchCard';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
+import MessengerIcon from '../components/MessengerIcon';
 import { fetchWatches, fetchTransactions, fetchAboutSettings } from '../utils/api';
 import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo } from '../utils/format';
 
@@ -191,7 +192,7 @@ export default function HomePage() {
                           color: '#FFFFFF'
                         }}
                       >
-                        <MessageSquare size={18} /> Chat on Messenger
+                        <MessengerIcon size={18} /> Chat on Messenger
                       </a>
                     );
                   })()}
