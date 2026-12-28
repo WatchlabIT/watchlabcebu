@@ -508,10 +508,10 @@ export default function HomePage() {
                             display: 'flex',
                             alignItems: 'flex-end',
                             justifyContent: 'space-between',
-                            gap: '14px',
-                            flexWrap: 'wrap'
+                            gap: '12px',
+                            flexWrap: 'nowrap'
                           }}>
-                            <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
                               <Link
                                 to={`/watch/${currentHero.id}`}
                                 className="font-serif"
@@ -560,7 +560,7 @@ export default function HomePage() {
 
                             <Link
                               to={`/watch/${currentHero.id}`}
-                              className="btn"
+                              className="btn hero-view-details-btn"
                               style={{
                                 background: '#FFFFFF',
                                 color: 'var(--maroon-primary)',
@@ -568,6 +568,7 @@ export default function HomePage() {
                                 padding: '10px 20px',
                                 borderRadius: '24px',
                                 flexShrink: 0,
+                                whiteSpace: 'nowrap',
                                 boxShadow: '0 6px 20px rgba(0, 0, 0, 0.3)'
                               }}
                             >
@@ -890,6 +891,14 @@ export default function HomePage() {
         .hero-featured-full {
           height: 400px;
           width: 100%;
+        }
+
+        @media (max-width: 480px) {
+          .hero-view-details-btn {
+            font-size: 0.78rem !important;
+            padding: 8px 14px !important;
+            gap: 5px !important;
+          }
         }
 
         @media (min-width: 640px) {
