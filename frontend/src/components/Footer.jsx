@@ -50,7 +50,7 @@ export default function Footer() {
           {/* Column 1: Brand & Philosophy */}
           <div>
             <Link to="/" aria-label="Watch Lab Cebu Home" style={{ textDecoration: 'none', display: 'inline-flex', marginBottom: '18px' }}>
-              <WatchLabBrand markHeight={38} fontSize="1rem" gap={12} />
+              <WatchLabBrand height={44} />
             </Link>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem', color: 'rgba(255, 255, 255, 0.88)', fontWeight: 600 }}>
               <ShieldCheck size={16} color="#FFFFFF" /> Certified Authenticity Guarantee

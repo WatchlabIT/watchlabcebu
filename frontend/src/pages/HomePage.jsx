@@ -482,7 +482,7 @@ export default function HomePage() {
                                   letterSpacing: '1.5px',
                                   textTransform: 'uppercase'
                                 }}>
-                                  FEATURED {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
+                                  FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
                                 </div>
 
                                 {currentHero.condition && (
