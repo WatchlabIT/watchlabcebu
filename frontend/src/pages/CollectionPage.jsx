@@ -17,6 +17,42 @@ export default function CollectionPage() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'list' : 'grid'));
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [isClosingFilter, setIsClosingFilter] = useState(false);
+  const closeFilterTimerRef = useRef(null);
+
+  const openMobileFilter = () => {
+    if (closeFilterTimerRef.current) {
+      clearTimeout(closeFilterTimerRef.current);
+      closeFilterTimerRef.current = null;
+    }
+    setIsClosingFilter(false);
+    setMobileFilterOpen(true);
+  };
+
+  const closeMobileFilter = () => {
+    if (!mobileFilterOpen || isClosingFilter) return;
+    setIsClosingFilter(true);
+    closeFilterTimerRef.current = setTimeout(() => {
+      setMobileFilterOpen(false);
+      setIsClosingFilter(false);
+      closeFilterTimerRef.current = null;
+    }, 360);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeFilterTimerRef.current) clearTimeout(closeFilterTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileFilterOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeMobileFilter();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [mobileFilterOpen, isClosingFilter]);
 
   // URL state filters
   const selectedBrand = searchParams.get('brand') || 'All';
@@ -648,7 +684,7 @@ export default function CollectionPage() {
         <div className="mobile-filter-trigger" style={{ marginBottom: '20px' }}>
           <button
             type="button"
-            onClick={() => setMobileFilterOpen(true)}
+            onClick={openMobileFilter}
             className="btn btn-maroon"
             style={{ width: '100%', padding: '12px', fontSize: '0.9rem', justifyContent: 'center', gap: '8px' }}
           >
@@ -905,61 +941,165 @@ export default function CollectionPage() {
         </div>
       </div>
 
-      {/* MOBILE SLIDE-OUT FILTER DRAWER */}
+      {/* MOBILE MORPHING FILTER DRAWER */}
       {mobileFilterOpen && (
         <>
           <div
-            onClick={() => setMobileFilterOpen(false)}
+            onClick={closeMobileFilter}
+            className={`filter-drawer-backdrop ${isClosingFilter ? 'is-closing' : 'is-opening'}`}
             style={{
               position: 'fixed',
               top: 0,
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'rgba(0, 0, 0, 0.6)',
-              backdropFilter: 'blur(4px)',
+              background: 'rgba(28, 6, 8, 0.56)',
+              backdropFilter: 'blur(6px)',
+              WebkitBackdropFilter: 'blur(6px)',
               zIndex: 9998
             }}
           />
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filters and categories"
+            className={`filter-drawer-panel ${isClosingFilter ? 'is-closing' : 'is-opening'}`}
             style={{
               position: 'fixed',
               top: 0,
               left: 0,
-              width: '85vw',
-              maxWidth: '320px',
+              width: '86vw',
+              maxWidth: '330px',
               height: '100vh',
               background: '#FFFFFF',
               zIndex: 9999,
               padding: '24px 20px',
               overflowY: 'auto',
-              boxShadow: '10px 0 30px rgba(0,0,0,0.3)',
+              boxShadow: '14px 0 38px rgba(45, 5, 6, 0.34)',
               display: 'flex',
-              flexDirection: 'column'
+              flexDirection: 'column',
+              transformOrigin: 'left center',
+              willChange: 'transform, border-radius, opacity'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', paddingBottom: '12px', borderBottom: '1px solid #E2E8F0' }}>
-              <div style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--maroon-primary)' }}>Filters & Categories</div>
-              <button onClick={() => setMobileFilterOpen(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                <X size={20} />
+            <div className="filter-drawer-content" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', paddingBottom: '12px', borderBottom: '1px solid #E2E8F0' }}>
+                <div style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--maroon-primary)' }}>Filters & Categories</div>
+                <button
+                  type="button"
+                  aria-label="Close filters"
+                  onClick={closeMobileFilter}
+                  style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-primary)' }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div style={{ flex: 1 }}>
+                {renderSidebarContent()}
+              </div>
+              <button
+                type="button"
+                onClick={closeMobileFilter}
+                className="btn btn-maroon"
+                style={{ width: '100%', marginTop: '20px', padding: '12px', fontSize: '0.9rem' }}
+              >
+                Apply & View {filteredWatches.length} Watches
               </button>
             </div>
-            <div style={{ flex: 1 }}>
-              {renderSidebarContent()}
-            </div>
-            <button
-              onClick={() => setMobileFilterOpen(false)}
-              className="btn btn-maroon"
-              style={{ width: '100%', marginTop: '20px', padding: '12px', fontSize: '0.9rem' }}
-            >
-              Apply & View {filteredWatches.length} Watches
-            </button>
           </div>
         </>
       )}
 
-      {/* Responsive Styles for Shopee Layout */}
+      {/* Responsive Styles for Shopee Layout & Mobile Filter Morph */}
       <style>{`
+        .filter-drawer-backdrop.is-opening {
+          animation: filterBackdropIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .filter-drawer-backdrop.is-closing {
+          animation: filterBackdropOut 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .filter-drawer-panel.is-opening {
+          animation: filterDrawerMorphIn 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .filter-drawer-panel.is-closing {
+          animation: filterDrawerMorphOut 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .filter-drawer-panel.is-opening .filter-drawer-content {
+          animation: filterContentIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+        }
+        .filter-drawer-panel.is-closing .filter-drawer-content {
+          animation: filterContentOut 0.22s ease forwards;
+        }
+
+        @keyframes filterBackdropIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes filterBackdropOut {
+          from { opacity: 1; }
+          to { opacity: 0; }
+        }
+        @keyframes filterDrawerMorphIn {
+          0% {
+            opacity: 0.72;
+            transform: translate3d(-104%, 0, 0) scale(0.95);
+            border-radius: 0 38px 38px 0;
+          }
+          70% {
+            opacity: 1;
+            border-radius: 0 18px 18px 0;
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 0;
+          }
+        }
+        @keyframes filterDrawerMorphOut {
+          0% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 0;
+          }
+          100% {
+            opacity: 0.65;
+            transform: translate3d(-104%, 0, 0) scale(0.95);
+            border-radius: 0 38px 38px 0;
+          }
+        }
+        @keyframes filterContentIn {
+          from {
+            opacity: 0;
+            transform: translate3d(-14px, 0, 0);
+          }
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+        @keyframes filterContentOut {
+          from {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+          to {
+            opacity: 0;
+            transform: translate3d(-10px, 0, 0);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .filter-drawer-backdrop.is-opening,
+          .filter-drawer-backdrop.is-closing,
+          .filter-drawer-panel.is-opening,
+          .filter-drawer-panel.is-closing,
+          .filter-drawer-panel.is-opening .filter-drawer-content,
+          .filter-drawer-panel.is-closing .filter-drawer-content {
+            animation-duration: 0.01ms !important;
+            animation-delay: 0ms !important;
+          }
+        }
+
         @media (max-width: 900px) {
           .shopee-collection-layout {
             grid-template-columns: 1fr !important;
