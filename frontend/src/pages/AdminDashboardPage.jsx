@@ -125,7 +125,7 @@ export default function AdminDashboardPage() {
   const [txSubtitle, setTxSubtitle] = useState('');
   const [txLocation, setTxLocation] = useState('Cebu City');
   const [txCategory, setTxCategory] = useState('Meetups');
-  const [txBadge, setTxBadge] = useState('In-Person Meetup');
+  const [txBadge, setTxBadge] = useState('Meetups');
   const [txNote, setTxNote] = useState('');
   const [txImageUrl, setTxImageUrl] = useState('');
   const [txImageFile, setTxImageFile] = useState(null);
@@ -888,7 +888,7 @@ export default function AdminDashboardPage() {
     setTxSubtitle('');
     setTxLocation('Cebu City');
     setTxCategory('Meetups');
-    setTxBadge('In-Person Meetup');
+    setTxBadge('Meetups');
     setTxNote('');
     setTxImageUrl('');
     setTxImageFile(null);
@@ -903,7 +903,13 @@ export default function AdminDashboardPage() {
     setTxSubtitle(tx.subtitle || '');
     setTxLocation(tx.location || 'Cebu City');
     setTxCategory(tx.category || 'Meetups');
-    setTxBadge(tx.badge || 'Handover');
+    const rawBadge = String(tx.badge || tx.category || '').trim();
+    const normalizedBadge = /deliver/i.test(rawBadge)
+      ? 'Delivery'
+      : /meetup/i.test(rawBadge)
+        ? 'Meetups'
+        : (rawBadge || 'Meetups');
+    setTxBadge(normalizedBadge);
     setTxNote(tx.note || '');
     setTxImageUrl(tx.image_url || tx.image || '');
     setTxImagePreview(getImageUrl(tx.image_url || tx.image));
@@ -3295,15 +3301,19 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="admin-field">
-                <label className="admin-label" htmlFor="tx-badge">Badge Label</label>
-                <input
+                <label className="admin-label" htmlFor="tx-badge">Badge</label>
+                <select
                   id="tx-badge"
-                  type="text"
-                  placeholder="e.g. In-Person Meetup"
                   value={txBadge}
                   onChange={(e) => setTxBadge(e.target.value)}
-                  className="admin-input"
-                />
+                  className="admin-select"
+                >
+                  <option value="Meetups">Meetups</option>
+                  <option value="Delivery">Delivery</option>
+                  {txBadge && txBadge !== 'Meetups' && txBadge !== 'Delivery' && (
+                    <option value={txBadge}>{txBadge} (current)</option>
+                  )}
+                </select>
               </div>
 
               <div className="admin-field">
