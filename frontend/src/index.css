@@ -640,6 +640,97 @@ img, .protected-image {
     padding: 6px 10px !important;
     font-size: 0.76rem !important;
   }
+
+  /* Compact 3-column Mobile Collection Grid Optimization */
+  .watch-grid-container .watch-card {
+    border-radius: 10px !important;
+    box-shadow: 0 4px 12px rgba(127, 29, 29, 0.08) !important;
+  }
+
+  .watch-grid-container .watch-card-img-container {
+    padding-top: 100% !important;
+  }
+
+  .watch-grid-container .watch-card-body {
+    padding: 7px 6px 8px !important;
+    gap: 5px !important;
+  }
+
+  .watch-grid-container .watch-card-header {
+    margin-bottom: 2px !important;
+    gap: 2px !important;
+  }
+
+  .watch-grid-container .watch-card-header > div {
+    font-size: 0.56rem !important;
+    letter-spacing: 0.5px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .watch-grid-container .watch-card-header > span {
+    display: none !important;
+  }
+
+  .watch-grid-container .watch-card-title {
+    font-size: 0.68rem !important;
+    line-height: 1.24 !important;
+    margin-bottom: 3px !important;
+    -webkit-line-clamp: 2 !important;
+    min-height: 1.68rem;
+  }
+
+  .watch-grid-container .watch-card-price {
+    font-size: 0.78rem !important;
+    margin-bottom: 3px !important;
+    gap: 3px !important;
+  }
+
+  .watch-grid-container .watch-card-price .price-original {
+    font-size: 0.58rem !important;
+  }
+
+  .watch-grid-container .watch-card-price .badge-sale {
+    font-size: 0.48rem !important;
+    padding: 1px 4px !important;
+    letter-spacing: 0.2px !important;
+  }
+
+  .watch-grid-container .watch-card-badges {
+    gap: 3px !important;
+  }
+
+  .watch-grid-container .watch-card-badges .badge {
+    font-size: 0.48rem !important;
+    padding: 2px 5px !important;
+    border-radius: 8px !important;
+    letter-spacing: 0.1px !important;
+    white-space: nowrap;
+  }
+
+  .watch-grid-container .watch-card-actions {
+    grid-template-columns: 1fr !important;
+    padding-top: 6px !important;
+    gap: 0 !important;
+  }
+
+  .watch-grid-container .watch-card-actions:has(.watch-card-btn-chat) .watch-card-btn-details {
+    display: none !important;
+  }
+
+  .watch-grid-container .watch-card-actions .btn {
+    padding: 5px 6px !important;
+    font-size: 0.62rem !important;
+    gap: 4px !important;
+    border-radius: 14px !important;
+    min-height: 0 !important;
+  }
+
+  .watch-grid-container .watch-card-actions .btn svg {
+    width: 11px !important;
+    height: 11px !important;
+  }
 }
 
 /* ==========================================================================

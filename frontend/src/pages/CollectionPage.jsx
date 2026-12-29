@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search, Filter, RefreshCw, X, SlidersHorizontal, LayoutGrid, List,
@@ -15,7 +16,7 @@ export default function CollectionPage() {
   const [managedBrands, setManagedBrands] = useState(['Seiko', 'Tissot', 'Omega', 'Tag Heuer']);
   const [about, setAbout] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'list' : 'grid'));
+  const [viewMode, setViewMode] = useState('grid');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [isClosingFilter, setIsClosingFilter] = useState(false);
   const closeFilterTimerRef = useRef(null);
@@ -941,8 +942,8 @@ export default function CollectionPage() {
         </div>
       </div>
 
-      {/* MOBILE MORPHING FILTER DRAWER */}
-      {mobileFilterOpen && (
+      {/* MOBILE MORPHING FILTER DRAWER (portaled outside .page-fade-in transform root for true blur) */}
+      {mobileFilterOpen && typeof document !== 'undefined' && createPortal(
         <>
           <div
             onClick={closeMobileFilter}
@@ -953,10 +954,8 @@ export default function CollectionPage() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'rgba(28, 6, 8, 0.56)',
-              backdropFilter: 'blur(6px)',
-              WebkitBackdropFilter: 'blur(6px)',
-              zIndex: 9998
+              background: 'rgba(28, 6, 8, 0.58)',
+              zIndex: 100000
             }}
           />
           <div
@@ -972,7 +971,7 @@ export default function CollectionPage() {
               maxWidth: '330px',
               height: '100vh',
               background: '#FFFFFF',
-              zIndex: 9999,
+              zIndex: 100001,
               padding: '24px 20px',
               overflowY: 'auto',
               boxShadow: '14px 0 38px rgba(45, 5, 6, 0.34)',
@@ -1007,7 +1006,8 @@ export default function CollectionPage() {
               </button>
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Responsive Styles for Shopee Layout & Mobile Filter Morph */}
@@ -1032,12 +1032,28 @@ export default function CollectionPage() {
         }
 
         @keyframes filterBackdropIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
+          from {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+          }
+          to {
+            opacity: 1;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+          }
         }
         @keyframes filterBackdropOut {
-          from { opacity: 1; }
-          to { opacity: 0; }
+          from {
+            opacity: 1;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+          }
+          to {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+          }
         }
         @keyframes filterDrawerMorphIn {
           0% {
@@ -1097,6 +1113,13 @@ export default function CollectionPage() {
           .filter-drawer-panel.is-closing .filter-drawer-content {
             animation-duration: 0.01ms !important;
             animation-delay: 0ms !important;
+          }
+        }
+
+        @media (max-width: 768px) {
+          .watch-grid-container {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 8px !important;
           }
         }
 

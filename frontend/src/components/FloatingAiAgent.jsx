@@ -5,6 +5,7 @@ import {
   ExternalLink, Key, RefreshCw, ChevronRight, CheckCircle2
 } from 'lucide-react';
 import MessengerIcon from './MessengerIcon';
+import WhatsAppIcon from './WhatsAppIcon';
 import { fetchWatches, fetchManagedBrands, fetchAboutSettings, fetchTransactions } from '../utils/api';
 import { formatPrice, getImageUrl, getMessengerUrl, getWhatsAppUrl, getSaleInfo, isSafeExternalUrl } from '../utils/format';
 import {
@@ -945,7 +946,7 @@ export default function FloatingAiAgent() {
                       rel="noopener noreferrer"
                       style={{ color: '#25D366', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
                     >
-                      <MessageSquare size={12} /> WhatsApp
+                      <WhatsAppIcon size={13} /> WhatsApp
                     </a>
                   )}
                 </div>

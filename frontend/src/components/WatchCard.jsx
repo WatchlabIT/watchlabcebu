@@ -184,7 +184,7 @@ export default function WatchCard({ watch, viewMode, about = null }) {
           <Link
             to={`/watch/${watch.id}`}
             onClick={(e) => e.stopPropagation()}
-            className="btn btn-secondary"
+            className="btn btn-secondary watch-card-btn-details"
             style={{ fontSize: '0.84rem', padding: isList ? '8px 8px' : '10px 10px' }}
           >
             <Eye size={15} /> Details
@@ -196,7 +196,7 @@ export default function WatchCard({ watch, viewMode, about = null }) {
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="btn"
+              className="btn watch-card-btn-chat"
               style={{
                 fontSize: '0.84rem',
                 padding: isList ? '8px 8px' : '10px 10px',

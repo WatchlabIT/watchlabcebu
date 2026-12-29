@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, MessageSquare, ShieldCheck, AlertCircle } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, AlertCircle } from 'lucide-react';
 import { fetchWatchById, fetchAboutSettings } from '../utils/api';
 import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
 import ProtectedImage from '../components/ProtectedImage';
 import MessengerIcon from '../components/MessengerIcon';
+import WhatsAppIcon from '../components/WhatsAppIcon';
 
 export default function WatchDetailPage() {
   const { id } = useParams();
@@ -292,7 +293,7 @@ export default function WatchDetailPage() {
                       borderRadius: '30px'
                     }}
                   >
-                    <MessageSquare size={20} /> Inquire via WhatsApp
+                    <WhatsAppIcon size={21} /> Inquire via WhatsApp
                   </a>
                 )}
               </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ShieldCheck, LogOut, LayoutDashboard, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -168,10 +169,9 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Drawer Menu & Overlay Backdrop */}
-      {mobileOpen && (
+      {/* Mobile Drawer Menu & Real Full-Page Blurred Backdrop (portaled outside header backdrop-root) */}
+      {mobileOpen && typeof document !== 'undefined' && createPortal(
         <>
-          {/* Semi-transparent Backdrop Overlay */}
           <div
             onClick={closeMobileMenu}
             className={`mobile-nav-backdrop ${isClosing ? 'is-closing' : 'is-opening'}`}
@@ -181,14 +181,11 @@ export default function Navbar() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'rgba(28, 6, 8, 0.56)',
-              backdropFilter: 'blur(6px)',
-              WebkitBackdropFilter: 'blur(6px)',
-              zIndex: 998
+              background: 'rgba(28, 6, 8, 0.58)',
+              zIndex: 100000
             }}
           />
 
-          {/* Morphing Side Drawer */}
           <div
             role="dialog"
             aria-modal="true"
@@ -210,7 +207,7 @@ export default function Navbar() {
               flexDirection: 'column',
               padding: '24px 20px',
               gap: '14px',
-              zIndex: 999,
+              zIndex: 100001,
               transformOrigin: 'right center',
               willChange: 'transform, border-radius, opacity'
             }}
@@ -244,7 +241,8 @@ export default function Navbar() {
               );
             })}
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Header CSS Animations & Hover FX */}
@@ -296,12 +294,28 @@ export default function Navbar() {
         }
 
         @keyframes navBackdropIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
+          from {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+          }
+          to {
+            opacity: 1;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+          }
         }
         @keyframes navBackdropOut {
-          from { opacity: 1; }
-          to { opacity: 0; }
+          from {
+            opacity: 1;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+          }
+          to {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+          }
         }
         @keyframes navDrawerMorphIn {
           0% {

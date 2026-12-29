@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { MapPin, CheckCircle2, MessageSquare, Instagram, Facebook, Phone, Mail } from 'lucide-react';
+import { MapPin, CheckCircle2, Instagram, Facebook, Phone, Mail } from 'lucide-react';
 import ScrollReveal from '../components/ScrollReveal';
 import MessengerIcon from '../components/MessengerIcon';
+import WhatsAppIcon from '../components/WhatsAppIcon';
 import { fetchAboutSettings } from '../utils/api';
 import { getWhatsAppUrl, getMessengerUrl, getImageUrl, isSafeExternalUrl } from '../utils/format';
 
@@ -231,7 +232,7 @@ export default function AboutPage() {
                           fontWeight: 700
                         }}
                       >
-                        <MessageSquare size={16} /> WhatsApp Chat
+                        <WhatsAppIcon size={17} /> WhatsApp Chat
                       </a>
                     )}
                   </div>

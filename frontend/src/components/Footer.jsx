@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Phone, MessageSquare, Instagram, Facebook, ShieldCheck, MapPin, ExternalLink, Mail } from 'lucide-react';
+import { Phone, Instagram, Facebook, ShieldCheck, MapPin, ExternalLink, Mail } from 'lucide-react';
 import { fetchAboutSettings } from '../utils/api';
 import { getWhatsAppUrl, isSafeExternalUrl } from '../utils/format';
 import WatchLabBrand from './WatchLabBrand';
+import WhatsAppIcon from './WhatsAppIcon';
 
 export default function Footer() {
   const [about, setAbout] = useState(null);
@@ -109,7 +110,7 @@ export default function Footer() {
               )}
               {whatsappUrl && whatsappDigits && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <MessageSquare size={18} color="#FFFFFF" />
+                  <WhatsAppIcon size={18} color="#FFFFFF" />
                   <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="footer-link" style={{ color: '#FFFFFF', fontWeight: 600 }}>
                     WhatsApp (+{whatsappDigits})
                   </a>
