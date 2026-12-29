@@ -96,7 +96,7 @@ export default function AdminDashboardPage() {
 
   // Stock & Hero Mutation States
   const [updatingStockId, setUpdatingStockId] = useState(null);
-  const [updatingHeroId, setUpdatingHeroId] = useState(null);
+  const [updatingHeroIds, setUpdatingHeroIds] = useState([]);
 
   // Watch Form Modal State
   const [showWatchModal, setShowWatchModal] = useState(false);
@@ -315,8 +315,11 @@ export default function AdminDashboardPage() {
     );
   };
 
-  const featuredWatch = useMemo(
-    () => watches.find((w) => isWatchFeatured(w)) || null,
+  const featuredWatches = useMemo(
+    () =>
+      watches
+        .filter((w) => isWatchFeatured(w))
+        .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)),
     [watches]
   );
 
@@ -535,44 +538,35 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Single-hero toggle: starring a watch replaces any previously starred watch
+  // Multi-hero toggle: starring/unstarring updates only the selected watch
   const handleToggleFeaturedWatch = async (watch) => {
-    if (updatingHeroId !== null) return;
+    const targetIdStr = String(watch.id).trim();
+    if (updatingHeroIds.includes(targetIdStr)) return;
     setActionError(null);
 
     const currentlyFeatured = isWatchFeatured(watch);
-    const previousWatches = watches;
-    const targetIdStr = String(watch.id).trim();
-    const otherFeatured = watches.filter((w) => String(w.id).trim() !== targetIdStr && isWatchFeatured(w));
+    const nextFeatured = !currentlyFeatured;
 
-    setUpdatingHeroId(watch.id);
+    setUpdatingHeroIds((prev) => [...prev, targetIdStr]);
 
-    // Optimistic update
+    // Optimistic update (keep all other featured watches unchanged)
     setWatches((prev) =>
-      prev.map((w) => {
-        if (String(w.id).trim() === targetIdStr) {
-          return { ...w, is_featured: !currentlyFeatured };
-        }
-        if (!currentlyFeatured && isWatchFeatured(w)) {
-          return { ...w, is_featured: false };
-        }
-        return w;
-      })
+      prev.map((w) =>
+        String(w.id).trim() === targetIdStr ? { ...w, is_featured: nextFeatured } : w
+      )
     );
 
     try {
-      const requests = [updateWatch(watch.id, { is_featured: !currentlyFeatured })];
-      if (!currentlyFeatured) {
-        for (const other of otherFeatured) {
-          requests.push(updateWatch(other.id, { is_featured: false }));
-        }
-      }
-      await Promise.all(requests);
+      await updateWatch(watch.id, { is_featured: nextFeatured });
     } catch (err) {
-      setWatches(previousWatches);
+      setWatches((prev) =>
+        prev.map((w) =>
+          String(w.id).trim() === targetIdStr ? { ...w, is_featured: currentlyFeatured } : w
+        )
+      );
       setActionError('Failed to update homepage featured watch: ' + (err.message || 'Server error'));
     } finally {
-      setUpdatingHeroId(null);
+      setUpdatingHeroIds((prev) => prev.filter((id) => id !== targetIdStr));
     }
   };
 
@@ -1394,50 +1388,130 @@ export default function AdminDashboardPage() {
             </section>
 
             {/* Homepage Hero Panel */}
-            <section className="admin-card admin-hero-card" aria-label="Homepage featured watch">
-              <div className="admin-hero-main is-morph-key" key={featuredWatch ? featuredWatch.id : 'none'}>
-                <div className="admin-hero-thumb">
-                  {featuredWatch ? (
-                    <ProtectedImage
-                      src={getImageUrl(featuredWatch.image_url)}
-                      alt={`${featuredWatch.brand} ${featuredWatch.name}`}
-                      loading="eager"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <ImageIcon size={24} aria-hidden="true" />
-                  )}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div className="admin-hero-label">Featured on your homepage</div>
-                  <div className="admin-hero-title">
-                    {loading
-                      ? 'Loading featured watch...'
-                      : featuredWatch
-                        ? (() => {
-                            const hSale = getSaleInfo(featuredWatch);
-                            return hSale.isOnSale ? (
-                              <span className="sale-price-wrap" style={{ gap: '10px' }}>
-                                <span>{featuredWatch.brand} {featuredWatch.name},</span>
-                                <span className="price-original" style={{ fontSize: '0.98rem' }}>
-                                  {formatPrice(hSale.originalPrice)}
-                                </span>
-                                <span className="price-sale">{formatPrice(hSale.salePrice)}</span>
-                                <span className="badge-sale">SALE -{hSale.discountPercent}%</span>
-                              </span>
-                            ) : (
-                              `${featuredWatch.brand} ${featuredWatch.name}, ${formatPrice(featuredWatch.price)}`
-                            );
-                          })()
-                        : 'No watch featured yet'}
+            <section
+              className={`admin-card admin-hero-card ${featuredWatches.length > 1 ? 'is-multiple' : ''}`}
+              aria-label="Homepage featured watches"
+            >
+              {loading ? (
+                <>
+                  <div className="admin-hero-main">
+                    <div className="admin-hero-thumb">
+                      <ImageIcon size={24} aria-hidden="true" />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="admin-hero-label">Featured on your homepage</div>
+                      <div className="admin-hero-title">Loading featured watches...</div>
+                    </div>
                   </div>
-                </div>
-              </div>
-              <div className="admin-hero-hint">
-                {featuredWatch
-                  ? 'Star another watch below to replace it'
-                  : 'Star a watch below to feature it on your homepage'}
-              </div>
+                  <div className="admin-hero-hint">Star watches below to add them to the hero slideshow</div>
+                </>
+              ) : featuredWatches.length === 0 ? (
+                <>
+                  <div className="admin-hero-main is-morph-key" key="none">
+                    <div className="admin-hero-thumb">
+                      <ImageIcon size={24} aria-hidden="true" />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="admin-hero-label">Featured on your homepage</div>
+                      <div className="admin-hero-title">No watches featured yet</div>
+                    </div>
+                  </div>
+                  <div className="admin-hero-hint">
+                    Star watches below to feature them in your homepage hero
+                  </div>
+                </>
+              ) : featuredWatches.length === 1 ? (
+                <>
+                  <div className="admin-hero-main is-morph-key" key={featuredWatches[0].id}>
+                    <div className="admin-hero-thumb">
+                      <ProtectedImage
+                        src={getImageUrl(featuredWatches[0].image_url)}
+                        alt={`${featuredWatches[0].brand} ${featuredWatches[0].name}`}
+                        loading="eager"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="admin-hero-label">Featured on your homepage</div>
+                      <div className="admin-hero-title">
+                        {(() => {
+                          const fw = featuredWatches[0];
+                          const hSale = getSaleInfo(fw);
+                          return hSale.isOnSale ? (
+                            <span className="sale-price-wrap" style={{ gap: '10px' }}>
+                              <span>{fw.brand} {fw.name},</span>
+                              <span className="price-original" style={{ fontSize: '0.98rem' }}>
+                                {formatPrice(hSale.originalPrice)}
+                              </span>
+                              <span className="price-sale">{formatPrice(hSale.salePrice)}</span>
+                              <span className="badge-sale">SALE -{hSale.discountPercent}%</span>
+                            </span>
+                          ) : (
+                            `${fw.brand} ${fw.name}, ${formatPrice(fw.price)}`
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="admin-hero-hint">
+                    Star more watches below to build a hero slideshow
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="admin-hero-header">
+                    <div className="admin-hero-label" style={{ marginBottom: 0 }}>
+                      Featured on your homepage ({featuredWatches.length} watches)
+                    </div>
+                    <div className="admin-hero-hint">
+                      Cycles automatically in the hero slideshow
+                    </div>
+                  </div>
+                  <div className="admin-hero-list">
+                    {featuredWatches.map((fw) => {
+                      const fwIdStr = String(fw.id).trim();
+                      const hSale = getSaleInfo(fw);
+                      return (
+                        <div key={fw.id} className="admin-hero-chip">
+                          <div className="admin-hero-chip-thumb">
+                            <ProtectedImage
+                              src={getImageUrl(fw.image_url)}
+                              alt={`${fw.brand} ${fw.name}`}
+                              loading="eager"
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          </div>
+                          <div className="admin-hero-chip-info">
+                            <div className="admin-hero-chip-name">{fw.brand} {fw.name}</div>
+                            <div className="admin-hero-chip-price">
+                              {hSale.isOnSale ? (
+                                <>
+                                  <span className="price-original" style={{ fontSize: '0.74rem' }}>
+                                    {formatPrice(hSale.originalPrice)}
+                                  </span>
+                                  <span>{formatPrice(hSale.salePrice)}</span>
+                                </>
+                              ) : (
+                                formatPrice(fw.price)
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="admin-hero-chip-remove"
+                            aria-label={`Remove ${fw.name} from homepage hero`}
+                            title="Remove from homepage hero"
+                            disabled={updatingHeroIds.includes(fwIdStr)}
+                            onClick={() => handleToggleFeaturedWatch(fw)}
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </section>
 
             {/* Inventory Table Card */}
@@ -1628,10 +1702,15 @@ export default function AdminDashboardPage() {
                                 aria-label={
                                   isStarred
                                     ? `Remove ${w.name} from homepage hero`
-                                    : `Feature ${w.name} on homepage hero`
+                                    : `Add ${w.name} to homepage hero`
+                                }
+                                title={
+                                  isStarred
+                                    ? 'Remove from homepage hero'
+                                    : 'Add to homepage hero'
                                 }
                                 aria-pressed={isStarred}
-                                disabled={updatingHeroId !== null}
+                                disabled={updatingHeroIds.includes(String(w.id).trim())}
                                 onClick={() => handleToggleFeaturedWatch(w)}
                               >
                                 <Star

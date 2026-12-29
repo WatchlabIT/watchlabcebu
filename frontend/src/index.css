@@ -1336,6 +1336,101 @@ img, .protected-image {
   white-space: nowrap;
 }
 
+.admin-hero-card.is-multiple {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.admin-hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.admin-hero-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-hero-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 9999px;
+  background: #FAF6F6;
+  border: 1px solid rgba(127, 29, 29, 0.22);
+  max-width: 100%;
+  animation: adminHeroSwapMorph 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.admin-hero-chip-thumb {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--maroon-primary);
+  background: var(--bg-surface);
+}
+
+.admin-hero-chip-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.admin-hero-chip-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--maroon-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.admin-hero-chip-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+
+.admin-hero-chip-remove {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(127, 29, 29, 0.18);
+  background: #FFFFFF;
+  color: var(--adm-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-hero-chip-remove:hover:not(:disabled) {
+  background: var(--maroon-primary);
+  border-color: var(--maroon-primary);
+  color: #FFFFFF;
+}
+
+.admin-hero-chip-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Table Card */
 .admin-table-card {
   overflow: visible;
@@ -2145,7 +2240,8 @@ img, .protected-image {
   .admin-shell.is-entering .admin-main > *,
   .admin-shell.is-entering .admin-stat-card,
   .admin-shell.is-entering .admin-table tbody tr,
-  .admin-hero-main.is-morph-key {
+  .admin-hero-main.is-morph-key,
+  .admin-hero-chip {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
