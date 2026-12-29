@@ -4,7 +4,7 @@ import {
   Plus, Minus, Edit, Trash2, Package, CheckCircle2, Search, ExternalLink,
   RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
   Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon,
-  DollarSign, ShoppingBag, ArrowUp, ArrowDown, Tag
+  DollarSign, ShoppingBag, ArrowUp, ArrowDown, Tag, Lock, Eye, EyeOff
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -12,7 +12,7 @@ import {
   createWatch, updateWatch, batchImportWatches, fetchTransactions,
   createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction,
   fetchManagedBrands, updateManagedBrands, fetchAboutSettings, updateAboutSettings,
-  getCachedDashboardData
+  getCachedDashboardData, changeAdminPassword
 } from '../utils/api';
 import { formatPrice, getImageUrl, getSaleInfo } from '../utils/format';
 import { compressImageFile } from '../utils/imageCompressor';
@@ -53,7 +53,7 @@ const DEFAULT_ABOUT_FORM = {
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { logout, clearJustLoggedIn } = useAuth();
+  const { admin, logout, clearJustLoggedIn } = useAuth();
   const [enteringDashboard, setEnteringDashboard] = useState(true);
   const initialCacheRef = useRef(null);
   if (initialCacheRef.current === null) {
@@ -185,6 +185,17 @@ export default function AdminDashboardPage() {
   const [savingContact, setSavingContact] = useState(false);
   const [contactError, setContactError] = useState(null);
   const [contactSuccess, setContactSuccess] = useState(null);
+
+  // Change Password State (Admin Only)
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState(null);
+  const [passwordSuccess, setPasswordSuccess] = useState(null);
 
   const brandOptions = useMemo(() => [...managedBrands, 'Other'], [managedBrands]);
 
@@ -1282,6 +1293,45 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!currentPassword.trim()) {
+      setPasswordError('Please enter your current password.');
+      return;
+    }
+    if (newPassword.length < 12) {
+      setPasswordError('New password must be at least 12 characters long.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirmation do not match.');
+      return;
+    }
+    if (currentPassword === newPassword) {
+      setPasswordError('New password must be different from your current password.');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await changeAdminPassword(currentPassword, newPassword, confirmPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setPasswordSuccess('Password updated! This browser stays signed in, and other active sessions have been signed out.');
+    } catch (err) {
+      setPasswordError(err.message || 'Failed to change password.');
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
   const selectTab = (tab) => {
     setActiveTab(tab);
     setMobileNavOpen(false);
@@ -1364,6 +1414,15 @@ export default function AdminDashboardPage() {
             <span>Contact details</span>
           </button>
 
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'password' ? 'active' : ''}`}
+            aria-current={activeTab === 'password' ? 'page' : undefined}
+            onClick={() => selectTab('password')}
+          >
+            <span>Change password</span>
+          </button>
+
           <Link
             to="/"
             className="admin-nav-item"
@@ -1399,8 +1458,15 @@ export default function AdminDashboardPage() {
                     ? 'About page'
                     : activeTab === 'contact'
                       ? 'Contact details'
-                      : 'Featured transactions'}
+                      : activeTab === 'password'
+                        ? 'Change password'
+                        : 'Featured transactions'}
             </h1>
+            {activeTab === 'password' && (
+              <p className="admin-summary">
+                Update your administrator sign-in password for {admin?.email || 'your admin account'}
+              </p>
+            )}
             {activeTab === 'transactions' && (
               <p className="admin-summary">
                 {`${featuredTxCount} featured on homepage, ${transactions.length} total`}
@@ -2946,6 +3012,226 @@ export default function AdminDashboardPage() {
                 </Link>
                 <button type="submit" disabled={savingContact} className="admin-btn admin-btn-primary">
                   {savingContact ? 'Saving...' : 'Save contact details'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {/* TAB 6: CHANGE PASSWORD (ADMIN ONLY) */}
+        {activeTab === 'password' && (
+          <>
+            {passwordError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{passwordError}</span>
+                </div>
+                <button
+                  type="button"
+                  className="admin-btn-icon"
+                  aria-label="Dismiss password error"
+                  onClick={() => setPasswordError(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {passwordSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{passwordSuccess}</span>
+                </div>
+                <button
+                  type="button"
+                  className="admin-btn-icon"
+                  aria-label="Dismiss password confirmation"
+                  onClick={() => setPasswordSuccess(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleChangePassword}
+              className="admin-card"
+              style={{ padding: '24px 28px', maxWidth: '540px', display: 'flex', flexDirection: 'column', gap: '18px' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div
+                  style={{
+                    width: '42px',
+                    height: '42px',
+                    minWidth: '42px',
+                    borderRadius: '10px',
+                    background: 'rgba(127, 29, 29, 0.08)',
+                    color: 'var(--maroon-primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  <Lock size={20} aria-hidden="true" />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                    Admin Account Security
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--adm-muted)', wordBreak: 'break-word' }}>
+                    Signed in as {admin?.email || 'Admin'}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="admin-current-password">Current password</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="admin-current-password"
+                    name="currentPassword"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    maxLength={200}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="admin-input"
+                    style={{ paddingRight: '46px' }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      top: '50%',
+                      right: '8px',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--adm-muted)',
+                      cursor: 'pointer',
+                      width: '32px',
+                      height: '32px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    {showCurrentPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="admin-new-password">New password</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="admin-new-password"
+                    name="newPassword"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                    maxLength={200}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 12 characters"
+                    className="admin-input"
+                    style={{ paddingRight: '46px' }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      top: '50%',
+                      right: '8px',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--adm-muted)',
+                      cursor: 'pointer',
+                      width: '32px',
+                      height: '32px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    {showNewPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                  </button>
+                </div>
+                {newPassword.length > 0 && newPassword.length < 12 && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-danger)', marginTop: '6px' }}>
+                    {12 - newPassword.length} more character{12 - newPassword.length === 1 ? '' : 's'} required (minimum 12).
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="admin-confirm-password">Confirm new password</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="admin-confirm-password"
+                    name="confirmPassword"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                    maxLength={200}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="admin-input"
+                    style={{ paddingRight: '46px' }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      top: '50%',
+                      right: '8px',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--adm-muted)',
+                      cursor: 'pointer',
+                      width: '32px',
+                      height: '32px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    {showConfirmPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                  </button>
+                </div>
+                {confirmPassword.length > 0 && confirmPassword !== newPassword && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-danger)', marginTop: '6px' }}>
+                    Passwords do not match.
+                  </div>
+                )}
+              </div>
+
+              <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)', lineHeight: 1.5 }}>
+                Changing your password updates it immediately, persists across server restarts, keeps this browser signed in, and signs out any other active admin sessions.
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <button
+                  type="submit"
+                  disabled={changingPassword}
+                  className="admin-btn admin-btn-primary"
+                >
+                  {changingPassword ? 'Updating...' : 'Update password'}
                 </button>
               </div>
             </form>

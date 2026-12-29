@@ -119,6 +119,13 @@ const portalGateLimiter = makeLimiter({
   message: 'Too many failed attempts. Please wait 15 minutes before trying again.'
 });
 
+const passwordChangeLimiter = makeLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  message: 'Too many failed password attempts. Please wait 15 minutes before trying again.'
+});
+
 const aiChatLimiter = makeLimiter({
   windowMs: 60 * 1000,
   max: 15,
@@ -183,9 +190,10 @@ app.get(['/api/health', '/health', '/'], (req, res) => {
 // Specific stricter limiters before mounting routers
 app.post('/api/auth/portal-gate', portalGateLimiter);
 app.post('/api/auth/login', authLoginLimiter);
+app.put('/api/auth/password', passwordChangeLimiter);
 app.post('/api/ai/chat', aiChatLimiter);
 app.use('/api', (req, res, next) => {
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.path !== '/ai/chat' && req.path !== '/auth/login' && req.path !== '/auth/portal-gate') {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.path !== '/ai/chat' && req.path !== '/auth/login' && req.path !== '/auth/portal-gate' && req.path !== '/auth/password') {
     return adminWriteLimiter(req, res, next);
   }
   next();

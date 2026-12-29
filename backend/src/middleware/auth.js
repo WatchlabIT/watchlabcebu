@@ -117,6 +117,13 @@ function requireAdminAuth(req, res, next) {
     if (!admin) {
       return res.status(401).json({ error: 'Invalid or expired admin session.' });
     }
+    if (
+      typeof admin.tokens_valid_after === 'number' &&
+      typeof decoded.iat === 'number' &&
+      decoded.iat < admin.tokens_valid_after
+    ) {
+      return res.status(401).json({ error: 'Password was changed. Please sign in again.' });
+    }
 
     req.admin = { id: admin.id, email: admin.email, jti: decoded.jti, exp: decoded.exp };
     req.authSource = source;

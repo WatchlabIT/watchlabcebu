@@ -217,6 +217,16 @@ export async function logoutAdmin() {
   }
 }
 
+export async function changeAdminPassword(currentPassword, newPassword, confirmPassword) {
+  const res = await apiFetch(`${API_BASE}/auth/password`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+  });
+
+  return await parseJsonResponse(res, 'Failed to change password.');
+}
+
 export async function checkAdminSession() {
   try {
     const res = await apiFetch(`${API_BASE}/auth/me`);

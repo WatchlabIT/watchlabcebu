@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 
 // Determine writable DB path (supports custom DB_PATH environment variable on Railway)
@@ -117,24 +118,44 @@ function getValidEnvAdminHash() {
   return raw;
 }
 
+function getEnvHashFingerprint(envHash) {
+  if (!envHash) return '';
+  return crypto.createHash('sha256').update(envHash, 'utf8').digest('hex');
+}
+
 function applyEnvAdminHashOverride(db) {
   const envHash = getValidEnvAdminHash();
   if (!envHash) return db;
 
+  const envFingerprint = getEnvHashFingerprint(envHash);
   const email = (process.env.ADMIN_EMAIL || 'admin@watchlabcebu.com').trim();
   if (db.admins.length === 0) {
     db.admins.push({
       id: 1,
       email,
       password_hash: envHash,
+      last_env_hash: envFingerprint,
       created_at: new Date().toISOString()
     });
     saveDatabase(db);
     console.log('[WatchLab Security] Initialized admin account from ADMIN_PASSWORD_HASH.');
   } else if (db.admins[0].password_hash !== envHash) {
+    // Preserve passwords changed inside the Admin Dashboard while the env var stays unchanged.
+    // Rotating ADMIN_PASSWORD_HASH to a brand-new value in Railway still overrides as recovery.
+    const changedInApp =
+      Boolean(db.admins[0].password_changed_at) &&
+      db.admins[0].last_env_hash === envFingerprint;
+    if (changedInApp) {
+      return db;
+    }
     db.admins[0].password_hash = envHash;
+    db.admins[0].last_env_hash = envFingerprint;
+    delete db.admins[0].password_changed_at;
     saveDatabase(db);
     console.log('[WatchLab Security] Rotated admin password hash from ADMIN_PASSWORD_HASH (watches & transactions unchanged).');
+  } else if (db.admins[0].last_env_hash !== envFingerprint) {
+    db.admins[0].last_env_hash = envFingerprint;
+    saveDatabase(db);
   }
   return db;
 }
@@ -227,6 +248,31 @@ const dbOps = {
     if (!Number.isFinite(targetId)) return undefined;
     const db = loadDatabase();
     return db.admins.find((a) => a && Number(a.id) === targetId);
+  },
+  getCurrentEnvAdminHashFingerprint: () => getEnvHashFingerprint(getValidEnvAdminHash()),
+  updateAdminPassword: (id, newPasswordHash) => {
+    const targetId = Number(id);
+    if (!Number.isFinite(targetId) || typeof newPasswordHash !== 'string' || !BCRYPT_HASH_RE.test(newPasswordHash)) {
+      return null;
+    }
+    const db = loadDatabase();
+    const admin = db.admins.find((a) => a && Number(a.id) === targetId);
+    if (!admin) return null;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    admin.password_hash = newPasswordHash;
+    admin.password_changed_at = new Date().toISOString();
+    admin.tokens_valid_after = nowSec;
+    const envFingerprint = getEnvHashFingerprint(getValidEnvAdminHash());
+    if (envFingerprint) {
+      admin.last_env_hash = envFingerprint;
+    }
+    saveDatabase(db);
+    return {
+      id: admin.id,
+      email: admin.email,
+      password_changed_at: admin.password_changed_at
+    };
   },
 
   // Watches

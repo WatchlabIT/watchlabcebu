@@ -15,7 +15,8 @@ const {
   getPortalCookieOptions,
   getConfiguredPortalKey,
   hasValidPortalCookie,
-  requireAdminAuth
+  requireAdminAuth,
+  csrfOriginCheck
 } = require('../middleware/auth');
 const {
   getClientIp,
@@ -118,6 +119,65 @@ router.get('/me', requireAdminAuth, (req, res) => {
       email: req.admin.email
     }
   });
+});
+
+// PUT /api/auth/password (Admin only - verifies current password, persists across restarts, rotates session)
+router.put('/password', requireAdminAuth, csrfOriginCheck, async (req, res) => {
+  try {
+    const currentRes = parseBoundedString(req.body?.currentPassword, { maxLen: 200, required: true });
+    const newRes = parseBoundedString(req.body?.newPassword, { maxLen: 200, required: true });
+    const confirmRes = parseBoundedString(req.body?.confirmPassword, { maxLen: 200, required: true });
+
+    if (!currentRes.ok) {
+      return res.status(400).json({ error: 'Please enter your current password.' });
+    }
+    if (!newRes.ok || newRes.value.length < 12) {
+      return res.status(400).json({ error: 'New password must be between 12 and 200 characters.' });
+    }
+    if (!confirmRes.ok || !timingSafeStringEqual(newRes.value, confirmRes.value)) {
+      return res.status(400).json({ error: 'New password and confirmation do not match.' });
+    }
+
+    const admin = dbOps.getAdminById(req.admin.id);
+    if (!admin) {
+      return res.status(401).json({ error: 'Admin account not found.' });
+    }
+
+    const matchesCurrent = await bcrypt.compare(currentRes.value, admin.password_hash);
+    if (!matchesCurrent) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+
+    const sameAsCurrent = await bcrypt.compare(newRes.value, admin.password_hash);
+    if (sameAsCurrent) {
+      return res.status(400).json({ error: 'New password must be different from your current password.' });
+    }
+
+    const newHash = await bcrypt.hash(newRes.value, 12);
+    const updated = dbOps.updateAdminPassword(admin.id, newHash);
+    if (!updated) {
+      return res.status(500).json({ error: 'Failed to update password.' });
+    }
+
+    // Revoke previous JWT and issue a fresh cookie so this browser remains signed in
+    if (req.admin.jti) {
+      dbOps.revokeToken(req.admin.jti, req.admin.exp);
+    }
+    const newToken = jwt.sign(
+      { id: admin.id, email: admin.email, jti: crypto.randomUUID() },
+      JWT_SECRET,
+      { algorithm: 'HS256', expiresIn: JWT_EXPIRY_SECONDS }
+    );
+    res.cookie(AUTH_COOKIE_NAME, newToken, getAuthCookieOptions(req));
+
+    return res.json({
+      message: 'Password updated successfully.',
+      passwordChangedAt: updated.password_changed_at
+    });
+  } catch (err) {
+    console.error('Password change error:', err.message);
+    return res.status(500).json({ error: 'Failed to change password.' });
+  }
 });
 
 // POST /api/auth/logout
