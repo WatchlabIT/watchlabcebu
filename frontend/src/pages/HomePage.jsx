@@ -51,7 +51,7 @@ export default function HomePage() {
         const watchesList = allWatchesData.watches || [];
         const sortedArrivals = [...watchesList]
           .sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0))
-          .slice(0, 4);
+          .slice(0, 8);
         setNewArrivals(sortedArrivals);
         const featuredList = watchesList.filter(
           (w) =>
@@ -615,7 +615,7 @@ export default function HomePage() {
 
               {/* Controls & Link */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div className="mobile-slider-controls" style={{ display: 'flex', gap: '6px' }}>
+                <div style={{ display: 'flex', gap: '6px' }}>
                   <button
                     onClick={() => scrollContainer(highlightsScrollRef, 'left')}
                     className="btn btn-secondary"
@@ -664,7 +664,7 @@ export default function HomePage() {
           ) : (
             <div
               ref={highlightsScrollRef}
-              className="new-arrivals-grid-container"
+              className="horizontal-watch-slider new-arrivals-grid-container"
             >
               {newArrivals.map((watch) => (
                 <div
@@ -1100,43 +1100,25 @@ export default function HomePage() {
           }
         }
 
-        @media (min-width: 768px) {
-          .new-arrivals-grid-container {
-            display: grid !important;
-            grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)) !important;
-            gap: 26px !important;
-            overflow-x: visible !important;
-            padding: 8px 0 !important;
-          }
-          .new-arrivals-grid-item {
-            flex: none !important;
-            min-width: 0 !important;
-            max-width: none !important;
-            width: 100% !important;
-          }
-          .mobile-slider-controls {
-            display: none !important;
-          }
-          .mobile-swipe-hint {
-            display: none !important;
-          }
+        .new-arrivals-grid-container {
+          display: flex;
+          gap: 20px;
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          padding: 8px 4px 20px 4px;
+          scroll-behavior: smooth;
+          -webkit-overflow-scrolling: touch;
+        }
+        .new-arrivals-grid-item {
+          flex: 0 0 280px;
+          min-width: 280px;
+          max-width: 280px;
+          scroll-snap-align: start;
         }
 
         @media (max-width: 767px) {
           .new-arrivals-grid-container {
-            display: flex !important;
-            gap: 16px !important;
-            overflow-x: auto !important;
-            scroll-snap-type: x mandatory !important;
-            padding: 8px 4px 20px 4px !important;
-            scroll-behavior: smooth !important;
-            -webkit-overflow-scrolling: touch !important;
-          }
-          .new-arrivals-grid-item {
-            flex: 0 0 280px !important;
-            min-width: 280px !important;
-            max-width: 280px !important;
-            scroll-snap-align: start !important;
+            gap: 16px;
           }
         }
       `}</style>
