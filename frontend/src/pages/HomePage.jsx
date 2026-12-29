@@ -5,6 +5,7 @@ import WatchCard from '../components/WatchCard';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
 import MessengerIcon from '../components/MessengerIcon';
+import TransactionModal from '../components/TransactionModal';
 import { fetchWatches, fetchTransactions, fetchAboutSettings } from '../utils/api';
 import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo, formatTxCategory } from '../utils/format';
 
@@ -18,6 +19,7 @@ export default function HomePage() {
   const [slideDirection, setSlideDirection] = useState('next');
   const [isPaused, setIsPaused] = useState(false);
   const [featuredTransactions, setFeaturedTransactions] = useState([]);
+  const [selectedTx, setSelectedTx] = useState(null);
   const [about, setAbout] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -872,23 +874,37 @@ export default function HomePage() {
                   }}
                 >
                   <div
-                    className="glass-card"
+                    className="glass-card home-tx-card"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`View transaction details for ${tx.title}`}
+                    onClick={() => setSelectedTx(tx)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedTx(tx);
+                      }
+                    }}
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
                       borderRadius: '16px',
                       overflow: 'hidden',
                       position: 'relative',
-                      height: '100%'
+                      height: '100%',
+                      cursor: 'pointer'
                     }}
                   >
-                    <div style={{
-                      position: 'relative',
-                      width: '100%',
-                      paddingTop: '110%',
-                      background: '#000',
-                      overflow: 'hidden'
-                    }}>
+                    <div
+                      className="home-tx-card-media"
+                      style={{
+                        position: 'relative',
+                        width: '100%',
+                        paddingTop: '115%',
+                        background: '#140607',
+                        overflow: 'hidden'
+                      }}
+                    >
                       <ProtectedImage
                         src={getImageUrl(tx.image_url || tx.image)}
                         alt={tx.title}
@@ -931,31 +947,23 @@ export default function HomePage() {
                         bottom: 0,
                         left: 0,
                         right: 0,
-                        padding: '16px 14px',
-                        background: 'linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 70%, transparent 100%)',
+                        padding: '38px 14px 14px',
+                        background: 'linear-gradient(to top, rgba(20, 4, 5, 0.9) 0%, rgba(20, 4, 5, 0.5) 55%, transparent 100%)',
                         color: '#FFFFFF',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '4px'
+                        zIndex: 6,
+                        pointerEvents: 'none'
                       }}>
                         <h3 style={{
-                          fontSize: '1.2rem',
-                          fontWeight: 800,
-                          lineHeight: '1.2',
+                          fontSize: '1.08rem',
+                          fontWeight: 700,
+                          lineHeight: '1.25',
                           margin: 0,
                           color: '#FFFFFF',
-                          fontFamily: 'var(--font-serif)'
+                          fontFamily: 'var(--font-serif)',
+                          textShadow: '0 2px 8px rgba(0, 0, 0, 0.5)'
                         }}>
                           {tx.title}
                         </h3>
-                        <p style={{
-                          fontSize: '0.85rem',
-                          fontWeight: 600,
-                          margin: 0,
-                          color: '#E2E8F0'
-                        }}>
-                          {tx.subtitle}
-                        </p>
                       </div>
                     </div>
                   </div>
@@ -966,8 +974,38 @@ export default function HomePage() {
         </div>
       </section>
 
+      <TransactionModal
+        transaction={selectedTx}
+        about={about}
+        onClose={() => setSelectedTx(null)}
+      />
+
       {/* Responsive Styles for Hero Featured Card, Desktop Grid View & Mobile Slider */}
       <style>{`
+        .home-tx-card {
+          transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                      box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .home-tx-card:hover {
+          transform: translateY(-4px);
+          box-shadow: 0 18px 36px rgba(127, 29, 29, 0.16);
+        }
+        .home-tx-card-media > .protected-image-container {
+          transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .home-tx-card:hover .home-tx-card-media > .protected-image-container {
+          transform: scale(1.04);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .home-tx-card,
+          .home-tx-card-media > .protected-image-container {
+            transition: none !important;
+          }
+          .home-tx-card:hover,
+          .home-tx-card:hover .home-tx-card-media > .protected-image-container {
+            transform: none !important;
+          }
+        }
         .hero-split-grid {
           display: grid;
           grid-template-columns: 1fr;
