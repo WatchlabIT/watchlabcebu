@@ -63,7 +63,7 @@ export default function AboutPage() {
 
   return (
     <div className="page-fade-in" style={{ padding: '24px 0 80px', background: '#FAFAFA' }}>
-      <div className="container" style={{ maxWidth: '1400px' }}>
+      <div className="container" style={{ maxWidth: '1080px' }}>
 
         {/* Header */}
         <ScrollReveal animation="up">
