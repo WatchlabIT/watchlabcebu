@@ -118,15 +118,18 @@ export default function TransactionsPage() {
             <div>Loading client transactions...</div>
           </div>
         ) : (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-            gap: '24px'
-          }}>
+          <div
+            className="tx-grid-container"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
+              gap: '24px'
+            }}
+          >
             {filteredTransactions.map((tx, idx) => (
               <ScrollReveal key={tx.id} animation="up" delay={(idx % 4) * 80}>
                 <div
-                  className="glass-card"
+                  className="glass-card tx-card"
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
@@ -157,53 +160,65 @@ export default function TransactionsPage() {
                     />
 
                     {/* Top Category Badge */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '12px',
-                      right: '12px',
-                      background: 'rgba(0, 0, 0, 0.75)',
-                      backdropFilter: 'blur(8px)',
-                      color: '#FFFFFF',
-                      padding: '4px 12px',
-                      borderRadius: '12px',
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      zIndex: 3
-                    }}>
+                    <div
+                      className="tx-card-badge"
+                      style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        background: 'rgba(0, 0, 0, 0.75)',
+                        backdropFilter: 'blur(8px)',
+                        color: '#FFFFFF',
+                        padding: '4px 12px',
+                        borderRadius: '12px',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        zIndex: 3
+                      }}
+                    >
                       {tx.badge}
                     </div>
 
                     {/* Banner Overlay */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: 0,
-                      left: 0,
-                      right: 0,
-                      padding: '16px 14px',
-                      background: 'linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 70%, transparent 100%)',
-                      color: '#FFFFFF',
-                      zIndex: 4,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px'
-                    }}>
-                      <h3 style={{
-                        fontSize: '1.25rem',
-                        fontWeight: 800,
-                        lineHeight: '1.2',
-                        margin: 0,
+                    <div
+                      className="tx-card-overlay"
+                      style={{
+                        position: 'absolute',
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        padding: '16px 14px',
+                        background: 'linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 70%, transparent 100%)',
                         color: '#FFFFFF',
-                        fontFamily: 'var(--font-serif)'
-                      }}>
+                        zIndex: 4,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px'
+                      }}
+                    >
+                      <h3
+                        className="tx-card-title"
+                        style={{
+                          fontSize: '1.25rem',
+                          fontWeight: 800,
+                          lineHeight: '1.2',
+                          margin: 0,
+                          color: '#FFFFFF',
+                          fontFamily: 'var(--font-serif)'
+                        }}
+                      >
                         {tx.title}
                       </h3>
-                      <p style={{
-                        fontSize: '0.85rem',
-                        fontWeight: 600,
-                        margin: 0,
-                        color: '#E2E8F0',
-                        lineHeight: '1.3'
-                      }}>
+                      <p
+                        className="tx-card-subtitle"
+                        style={{
+                          fontSize: '0.85rem',
+                          fontWeight: 600,
+                          margin: 0,
+                          color: '#E2E8F0',
+                          lineHeight: '1.3'
+                        }}
+                      >
                         {tx.subtitle}
                       </p>
                     </div>
@@ -214,6 +229,49 @@ export default function TransactionsPage() {
           </div>
         )}
       </div>
+
+      <style>{`
+        @media (max-width: 768px) {
+          .tx-grid-container {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 8px !important;
+          }
+          .tx-card {
+            border-radius: 10px !important;
+          }
+          .tx-card-badge {
+            top: 6px !important;
+            right: 6px !important;
+            padding: 2px 6px !important;
+            border-radius: 8px !important;
+            font-size: 0.48rem !important;
+            max-width: calc(100% - 12px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .tx-card-overlay {
+            padding: 12px 7px 7px !important;
+            gap: 2px !important;
+          }
+          .tx-card-title {
+            font-size: 0.66rem !important;
+            line-height: 1.18 !important;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+          }
+          .tx-card-subtitle {
+            font-size: 0.52rem !important;
+            line-height: 1.2 !important;
+            display: -webkit-box;
+            -webkit-line-clamp: 1;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+          }
+        }
+      `}</style>
     </div>
   );
 }
