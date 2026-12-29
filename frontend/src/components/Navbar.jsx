@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ShieldCheck, LogOut, LayoutDashboard, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -7,9 +7,25 @@ import WatchLabBrand from './WatchLabBrand';
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useAuth();
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeMobileMenu();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [mobileOpen, isClosing]);
 
   const navLinks = [
     { name: 'Home', path: '/' },
@@ -27,16 +43,22 @@ export default function Navbar() {
   const closeMobileMenu = () => {
     if (!mobileOpen || isClosing) return;
     setIsClosing(true);
-    setTimeout(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       setMobileOpen(false);
       setIsClosing(false);
-    }, 300);
+      closeTimerRef.current = null;
+    }, 360);
   };
 
   const toggleMobileMenu = () => {
     if (mobileOpen) {
       closeMobileMenu();
     } else {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       setIsClosing(false);
       setMobileOpen(true);
     }
@@ -152,23 +174,26 @@ export default function Navbar() {
           {/* Semi-transparent Backdrop Overlay */}
           <div
             onClick={closeMobileMenu}
+            className={`mobile-nav-backdrop ${isClosing ? 'is-closing' : 'is-opening'}`}
             style={{
               position: 'fixed',
               top: '72px',
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'rgba(0, 0, 0, 0.55)',
+              background: 'rgba(28, 6, 8, 0.56)',
               backdropFilter: 'blur(6px)',
               WebkitBackdropFilter: 'blur(6px)',
-              zIndex: 998,
-              animation: isClosing ? 'fadeOut 0.3s ease forwards' : 'fadeIn 0.25s ease'
+              zIndex: 998
             }}
           />
 
-          {/* Right-to-Left / Left-to-Right Sliding Side Drawer */}
+          {/* Morphing Side Drawer */}
           <div
-            className="mobile-side-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation menu"
+            className={`mobile-side-drawer ${isClosing ? 'is-closing' : 'is-opening'}`}
             style={{
               position: 'fixed',
               top: '72px',
@@ -180,15 +205,14 @@ export default function Navbar() {
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
               borderLeft: '1px solid var(--border-subtle)',
-              boxShadow: '-12px 0 35px rgba(0, 0, 0, 0.25)',
+              boxShadow: '-14px 0 38px rgba(45, 5, 6, 0.3)',
               display: 'flex',
               flexDirection: 'column',
               padding: '24px 20px',
               gap: '14px',
               zIndex: 999,
-              animation: isClosing
-                ? 'slideDrawerOutRight 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards'
-                : 'slideDrawerInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+              transformOrigin: 'right center',
+              willChange: 'transform, border-radius, opacity'
             }}
           >
             {navLinks.map((link) => {
@@ -198,6 +222,7 @@ export default function Navbar() {
                   key={link.name}
                   to={link.path}
                   onClick={() => handleNavClick(link.path)}
+                  className="mobile-drawer-link"
                   style={{
                     textDecoration: 'none',
                     color: active ? 'var(--maroon-primary)' : 'var(--text-primary)',
@@ -210,7 +235,7 @@ export default function Navbar() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    transition: 'all 0.2s ease'
+                    transition: 'background-color 0.2s ease, border-color 0.2s ease'
                   }}
                 >
                   <span>{link.name}</span>
@@ -247,34 +272,95 @@ export default function Navbar() {
           100% { background-position: 200% 0; }
         }
 
-        @keyframes slideDrawerInRight {
+        .mobile-nav-backdrop.is-opening {
+          animation: navBackdropIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .mobile-nav-backdrop.is-closing {
+          animation: navBackdropOut 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .mobile-side-drawer.is-opening {
+          animation: navDrawerMorphIn 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .mobile-side-drawer.is-closing {
+          animation: navDrawerMorphOut 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .mobile-side-drawer.is-opening .mobile-drawer-link {
+          animation: navLinkMorphIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .mobile-side-drawer.is-opening .mobile-drawer-link:nth-child(1) { animation-delay: 0.04s; }
+        .mobile-side-drawer.is-opening .mobile-drawer-link:nth-child(2) { animation-delay: 0.09s; }
+        .mobile-side-drawer.is-opening .mobile-drawer-link:nth-child(3) { animation-delay: 0.14s; }
+        .mobile-side-drawer.is-opening .mobile-drawer-link:nth-child(4) { animation-delay: 0.19s; }
+        .mobile-side-drawer.is-closing .mobile-drawer-link {
+          animation: navLinkMorphOut 0.22s ease forwards;
+        }
+
+        @keyframes navBackdropIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes navBackdropOut {
+          from { opacity: 1; }
+          to { opacity: 0; }
+        }
+        @keyframes navDrawerMorphIn {
+          0% {
+            opacity: 0.72;
+            transform: translate3d(104%, 0, 0) scale(0.95);
+            border-radius: 38px 0 0 38px;
+          }
+          70% {
+            opacity: 1;
+            border-radius: 18px 0 0 18px;
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 0;
+          }
+        }
+        @keyframes navDrawerMorphOut {
+          0% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 0;
+          }
+          100% {
+            opacity: 0.65;
+            transform: translate3d(104%, 0, 0) scale(0.95);
+            border-radius: 38px 0 0 38px;
+          }
+        }
+        @keyframes navLinkMorphIn {
           from {
-            transform: translateX(100%);
-            opacity: 0.3;
+            opacity: 0;
+            transform: translate3d(16px, 0, 0);
           }
           to {
-            transform: translateX(0);
             opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+        @keyframes navLinkMorphOut {
+          from {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+          to {
+            opacity: 0;
+            transform: translate3d(12px, 0, 0);
           }
         }
 
-        @keyframes slideDrawerOutRight {
-          from {
-            transform: translateX(0);
-            opacity: 1;
-          }
-          to {
-            transform: translateX(100%);
-            opacity: 0;
-          }
-        }
-
-        @keyframes fadeOut {
-          from {
-            opacity: 1;
-          }
-          to {
-            opacity: 0;
+        @media (prefers-reduced-motion: reduce) {
+          .mobile-nav-backdrop.is-opening,
+          .mobile-nav-backdrop.is-closing,
+          .mobile-side-drawer.is-opening,
+          .mobile-side-drawer.is-closing,
+          .mobile-side-drawer.is-opening .mobile-drawer-link,
+          .mobile-side-drawer.is-closing .mobile-drawer-link {
+            animation-duration: 0.01ms !important;
+            animation-delay: 0ms !important;
           }
         }
 
