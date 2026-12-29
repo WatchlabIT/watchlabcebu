@@ -6,7 +6,7 @@ import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
 import MessengerIcon from '../components/MessengerIcon';
 import { fetchWatches, fetchTransactions, fetchAboutSettings } from '../utils/api';
-import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo } from '../utils/format';
+import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo, formatTxCategory } from '../utils/format';
 
 const HERO_SLIDE_DURATION_MS = 5000;
 
@@ -901,20 +901,30 @@ export default function HomePage() {
                           objectFit: 'cover'
                         }}
                       />
-                      <div style={{
-                        position: 'absolute',
-                        top: '12px',
-                        right: '12px',
-                        background: 'rgba(0, 0, 0, 0.75)',
-                        backdropFilter: 'blur(8px)',
-                        color: '#FFFFFF',
-                        padding: '4px 12px',
-                        borderRadius: '12px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700
-                      }}>
-                        {tx.badge || tx.category}
-                      </div>
+                      {(() => {
+                        const categoryLabel = formatTxCategory(tx);
+                        if (!categoryLabel) return null;
+                        return (
+                          <div style={{
+                            position: 'absolute',
+                            top: '12px',
+                            right: '12px',
+                            background: 'rgba(20, 6, 7, 0.76)',
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                            color: '#FFFFFF',
+                            padding: '4px 10px',
+                            borderRadius: '6px',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            letterSpacing: '0.5px',
+                            textTransform: 'uppercase',
+                            zIndex: 6
+                          }}>
+                            {categoryLabel}
+                          </div>
+                        );
+                      })()}
 
                       <div style={{
                         position: 'absolute',

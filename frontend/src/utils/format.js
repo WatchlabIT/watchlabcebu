@@ -154,3 +154,12 @@ export function getImageUrl(path) {
   const backendOrigin = rawApiUrl.replace(/\/+$/, '').replace(/\/api$/, '');
   return `${backendOrigin}${normalizedPath}`;
 }
+
+// Normalize transaction badge/category labels consistently across Home and Transactions pages
+export function formatTxCategory(tx) {
+  const raw = String(tx?.badge || tx?.category || '').trim();
+  if (!raw) return '';
+  if (/meetup/i.test(raw)) return 'Meetups';
+  if (/deliver/i.test(raw)) return 'Delivery';
+  return raw;
+}

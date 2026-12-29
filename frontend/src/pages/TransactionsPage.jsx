@@ -5,15 +5,7 @@ import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
 import MessengerIcon from '../components/MessengerIcon';
 import { fetchTransactions, fetchAboutSettings } from '../utils/api';
-import { getImageUrl, getMessengerUrl } from '../utils/format';
-
-function formatTxCategory(tx) {
-  const raw = String(tx?.badge || tx?.category || '').trim();
-  if (!raw) return '';
-  if (/meetup/i.test(raw)) return 'Meetups';
-  if (/deliver/i.test(raw)) return 'Delivery';
-  return raw;
-}
+import { getImageUrl, getMessengerUrl, formatTxCategory } from '../utils/format';
 
 export default function TransactionsPage() {
   const [activeFilter, setActiveFilter] = useState('All');
@@ -22,6 +14,7 @@ export default function TransactionsPage() {
   const [loading, setLoading] = useState(true);
   const [selectedTx, setSelectedTx] = useState(null);
   const [isClosingModal, setIsClosingModal] = useState(false);
+  const [modalImgMeta, setModalImgMeta] = useState(null);
   const closeTimerRef = useRef(null);
 
   const openTxModal = (tx) => {
@@ -29,6 +22,7 @@ export default function TransactionsPage() {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    setModalImgMeta(null);
     setIsClosingModal(false);
     setSelectedTx(tx);
   };
@@ -38,6 +32,7 @@ export default function TransactionsPage() {
     setIsClosingModal(true);
     closeTimerRef.current = setTimeout(() => {
       setSelectedTx(null);
+      setModalImgMeta(null);
       setIsClosingModal(false);
       closeTimerRef.current = null;
     }, 280);
@@ -253,187 +248,212 @@ export default function TransactionsPage() {
       </div>
 
       {/* Transaction Details Popup Modal (Desktop & Mobile, Portaled for True Blurred Backdrop) */}
-      {selectedTx && typeof document !== 'undefined' && createPortal(
-        <div
-          onClick={closeTxModal}
-          className={`tx-modal-backdrop ${isClosingModal ? 'is-closing' : 'is-opening'}`}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(24, 5, 6, 0.62)',
-            zIndex: 100000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px'
-          }}
-        >
+      {selectedTx && typeof document !== 'undefined' && (() => {
+        const modalImgSrc = getImageUrl(selectedTx.image_url || selectedTx.image);
+        const activeRatio = modalImgMeta && modalImgMeta.src === modalImgSrc ? modalImgMeta.ratio : null;
+        const modalWidth = activeRatio
+          ? `max(min(300px, calc(100vw - 32px)), min(calc(100vw - 32px), 920px, calc(68vh * ${activeRatio})))`
+          : 'min(430px, calc(100vw - 32px))';
+
+        return createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tx-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className={`tx-modal-dialog ${isClosingModal ? 'is-closing' : 'is-opening'}`}
+            onClick={closeTxModal}
+            className={`tx-modal-backdrop ${isClosingModal ? 'is-closing' : 'is-opening'}`}
             style={{
-              width: '100%',
-              maxWidth: '430px',
-              maxHeight: '90vh',
-              background: '#FFFFFF',
-              borderRadius: '22px',
-              overflowX: 'hidden',
-              overflowY: 'auto',
-              position: 'relative',
-              boxShadow: '0 28px 70px rgba(24, 5, 6, 0.45)',
-              display: 'grid'
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(24, 5, 6, 0.62)',
+              zIndex: 100000,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px'
             }}
           >
-            <button
-              type="button"
-              aria-label="Close transaction details"
-              onClick={closeTxModal}
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="tx-modal-title"
+              onClick={(e) => e.stopPropagation()}
+              className={`tx-modal-dialog ${isClosingModal ? 'is-closing' : 'is-opening'}`}
               style={{
-                position: 'absolute',
-                top: '14px',
-                right: '14px',
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
-                background: 'rgba(20, 6, 7, 0.72)',
-                color: '#FFFFFF',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                cursor: 'pointer',
-                zIndex: 10,
+                width: modalWidth,
+                maxWidth: 'calc(100vw - 32px)',
+                maxHeight: '94vh',
+                background: '#FFFFFF',
+                borderRadius: '22px',
+                overflowX: 'hidden',
+                overflowY: 'auto',
+                position: 'relative',
+                boxShadow: '0 28px 70px rgba(24, 5, 6, 0.45)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
+                flexDirection: 'column'
               }}
             >
-              <X size={19} />
-            </button>
-
-            <div className="tx-modal-media">
-              <ProtectedImage
-                src={getImageUrl(selectedTx.image_url || selectedTx.image)}
-                alt={selectedTx.title}
+              <button
+                type="button"
+                aria-label="Close transaction details"
+                onClick={closeTxModal}
                 style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  display: 'block'
+                  position: 'absolute',
+                  top: '14px',
+                  right: '14px',
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  background: 'rgba(20, 6, 7, 0.72)',
+                  color: '#FFFFFF',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  cursor: 'pointer',
+                  zIndex: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
                 }}
-              />
-            </div>
+              >
+                <X size={19} />
+              </button>
 
-            <div className="tx-modal-body">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
-                  {formatTxCategory(selectedTx) && (
-                    <span className="tx-category-tag">
-                      {formatTxCategory(selectedTx)}
-                    </span>
-                  )}
-                  {selectedTx.location && (
-                    <span style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '0.78rem',
-                      color: 'var(--text-muted)',
-                      fontWeight: 600
+              <div className="tx-modal-media">
+                <ProtectedImage
+                  src={modalImgSrc}
+                  alt={selectedTx.title}
+                  loading="eager"
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                      setModalImgMeta({
+                        src: modalImgSrc,
+                        ratio: img.naturalWidth / img.naturalHeight
+                      });
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 'auto',
+                    maxHeight: '68vh',
+                    objectFit: 'contain',
+                    display: 'block'
+                  }}
+                />
+              </div>
+
+              <div className="tx-modal-body">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+                    {formatTxCategory(selectedTx) && (
+                      <span className="tx-category-tag">
+                        {formatTxCategory(selectedTx)}
+                      </span>
+                    )}
+                    {selectedTx.location && (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        fontSize: '0.78rem',
+                        color: 'var(--text-muted)',
+                        fontWeight: 600
+                      }}>
+                        <MapPin size={13} color="var(--maroon-primary)" />
+                        {selectedTx.location}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2
+                    id="tx-modal-title"
+                    className="font-serif"
+                    style={{
+                      fontSize: 'clamp(1.35rem, 2.4vw, 1.75rem)',
+                      fontWeight: 800,
+                      color: 'var(--text-primary)',
+                      lineHeight: '1.22',
+                      margin: 0
+                    }}
+                  >
+                    {selectedTx.title}
+                  </h2>
+
+                  {selectedTx.subtitle && (
+                    <p style={{
+                      fontSize: '1rem',
+                      fontWeight: 700,
+                      color: 'var(--maroon-primary)',
+                      lineHeight: '1.45',
+                      margin: 0
                     }}>
-                      <MapPin size={13} color="var(--maroon-primary)" />
-                      {selectedTx.location}
-                    </span>
+                      {selectedTx.subtitle}
+                    </p>
+                  )}
+
+                  {selectedTx.note && (
+                    <p style={{
+                      fontSize: '0.92rem',
+                      color: 'var(--text-secondary)',
+                      lineHeight: '1.6',
+                      margin: 0,
+                      whiteSpace: 'pre-line'
+                    }}>
+                      {selectedTx.note}
+                    </p>
                   )}
                 </div>
 
-                <h2
-                  id="tx-modal-title"
-                  className="font-serif"
-                  style={{
-                    fontSize: 'clamp(1.35rem, 2.4vw, 1.75rem)',
-                    fontWeight: 800,
-                    color: 'var(--text-primary)',
-                    lineHeight: '1.22',
-                    margin: 0
-                  }}
-                >
-                  {selectedTx.title}
-                </h2>
-
-                {selectedTx.subtitle && (
-                  <p style={{
-                    fontSize: '1rem',
-                    fontWeight: 700,
-                    color: 'var(--maroon-primary)',
-                    lineHeight: '1.45',
-                    margin: 0
-                  }}>
-                    {selectedTx.subtitle}
-                  </p>
-                )}
-
-                {selectedTx.note && (
-                  <p style={{
-                    fontSize: '0.92rem',
-                    color: 'var(--text-secondary)',
-                    lineHeight: '1.6',
-                    margin: 0,
-                    whiteSpace: 'pre-line'
-                  }}>
-                    {selectedTx.note}
-                  </p>
-                )}
+                {(() => {
+                  const messengerUrl = getMessengerUrl('', 0, about);
+                  if (!messengerUrl) return null;
+                  return (
+                    <a
+                      href={messengerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn"
+                      style={{
+                        width: '100%',
+                        padding: '12px 18px',
+                        borderRadius: '24px',
+                        background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                        color: '#FFFFFF',
+                        fontSize: '0.9rem',
+                        marginTop: '20px'
+                      }}
+                    >
+                      <MessengerIcon size={18} /> Inquire About Similar Watches
+                    </a>
+                  );
+                })()}
               </div>
-
-              {(() => {
-                const messengerUrl = getMessengerUrl('', 0, about);
-                if (!messengerUrl) return null;
-                return (
-                  <a
-                    href={messengerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn"
-                    style={{
-                      width: '100%',
-                      padding: '12px 18px',
-                      borderRadius: '24px',
-                      background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-                      color: '#FFFFFF',
-                      fontSize: '0.9rem',
-                      marginTop: '20px'
-                    }}
-                  >
-                    <MessengerIcon size={18} /> Inquire About Similar Watches
-                  </a>
-                );
-              })()}
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        );
+      })()}
 
       <style>{`
         .tx-modal-dialog {
-          grid-template-columns: 1fr;
+          display: flex;
+          flex-direction: column;
           overflow-y: auto;
         }
         .tx-modal-media {
           background: #140607;
-          height: 300px;
+          width: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 10px;
+          padding: 0;
+          flex-shrink: 0;
+          overflow: hidden;
         }
         .tx-modal-body {
-          padding: 22px 22px 24px;
+          padding: 20px 22px 22px;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          overflow-y: auto;
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
         }
 
         .tx-modal-backdrop.is-opening {
