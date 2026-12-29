@@ -276,11 +276,12 @@ export default function TransactionsPage() {
             className={`tx-modal-dialog ${isClosingModal ? 'is-closing' : 'is-opening'}`}
             style={{
               width: '100%',
-              maxWidth: '780px',
+              maxWidth: '430px',
               maxHeight: '90vh',
               background: '#FFFFFF',
               borderRadius: '22px',
-              overflow: 'hidden',
+              overflowX: 'hidden',
+              overflowY: 'auto',
               position: 'relative',
               boxShadow: '0 28px 70px rgba(24, 5, 6, 0.45)',
               display: 'grid'
@@ -433,20 +434,6 @@ export default function TransactionsPage() {
           flex-direction: column;
           justify-content: space-between;
           overflow-y: auto;
-        }
-        @media (min-width: 680px) {
-          .tx-modal-dialog {
-            grid-template-columns: minmax(280px, 50%) minmax(0, 50%);
-            min-height: 430px;
-          }
-          .tx-modal-media {
-            height: 100%;
-            min-height: 430px;
-            padding: 14px;
-          }
-          .tx-modal-body {
-            padding: 28px 30px;
-          }
         }
 
         .tx-modal-backdrop.is-opening {
