@@ -15,6 +15,22 @@ import PortalEntryPage from './pages/PortalEntryPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminWatchFormPage from './pages/AdminWatchFormPage';
 
+// Always start every route at the top of the page (unless navigating to a #hash anchor)
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  React.useLayoutEffect(() => {
+    if (hash) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'auto' });
+        return;
+      }
+    }
+    window.scrollTo(0, 0);
+  }, [pathname, hash]);
+  return null;
+}
+
 // Protected Route Guard for Admin pages
 function ProtectedAdminRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -41,6 +57,7 @@ function AppLayout() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      <ScrollToTop />
       {!hidePublicChrome && <Navbar />}
 
       <main style={{ flexGrow: 1 }}>

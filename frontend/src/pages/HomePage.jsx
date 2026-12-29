@@ -252,7 +252,7 @@ export default function HomePage() {
                 }}
               >
                 <div
-                  className={loading ? '' : 'hero-featured-full'}
+                  className={loading ? 'hero-featured-full is-loading' : 'hero-featured-full'}
                   style={{
                     background: '#1C0A0B',
                     position: 'relative',
@@ -263,124 +263,28 @@ export default function HomePage() {
                   }}
                 >
                   {loading ? (
-                    /* High-end Luxury Maroon Timepiece Loading Animation */
-                    <div className="hero-loading-container" style={{ border: 'none', borderRadius: 0, height: '440px' }}>
-                      <div style={{
-                        position: 'absolute',
-                        width: '280px',
-                        height: '280px',
-                        borderRadius: '50%',
-                        background: 'radial-gradient(circle, rgba(127, 29, 29, 0.16) 0%, rgba(127, 29, 29, 0) 70%)',
-                        top: '40%',
-                        left: '50%',
-                        transform: 'translate(-50%, -50%)',
-                        pointerEvents: 'none',
-                        animation: 'maroonPulseSoft 3s ease-in-out infinite'
-                      }} />
+                    /* Seamless Dark Maroon Hero Loading State (matches loaded card height & layout) */
+                    <div className="hero-loading-dark" role="status" aria-live="polite" aria-label="Loading featured timepiece">
+                      <div className="hero-loading-shimmer" aria-hidden="true" />
 
-                      <div style={{
-                        position: 'relative',
-                        width: '140px',
-                        height: '140px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}>
-                        <div style={{
-                          position: 'absolute',
-                          inset: 0,
-                          borderRadius: '50%',
-                          border: '2px dashed rgba(127, 29, 29, 0.3)',
-                          animation: 'dialSpinSlow 24s linear infinite'
-                        }} />
-                        <div style={{
-                          position: 'absolute',
-                          inset: '10px',
-                          borderRadius: '50%',
-                          border: '3px solid rgba(127, 29, 29, 0.12)',
-                          borderTopColor: 'var(--maroon-primary)',
-                          borderRightColor: 'var(--maroon-light)',
-                          animation: 'dialSpinFast 2s cubic-bezier(0.4, 0, 0.2, 1) infinite',
-                          boxShadow: '0 0 16px rgba(127, 29, 29, 0.22)'
-                        }} />
-                        <div style={{
-                          position: 'absolute',
-                          inset: '24px',
-                          borderRadius: '50%',
-                          border: '2px solid transparent',
-                          borderBottomColor: 'var(--maroon-primary)',
-                          borderLeftColor: 'rgba(127, 29, 29, 0.45)',
-                          animation: 'dialSpinReverse 3.2s ease-in-out infinite'
-                        }} />
-                        <div style={{
-                          position: 'relative',
-                          width: '58px',
-                          height: '58px',
-                          borderRadius: '50%',
-                          background: 'linear-gradient(135deg, #FFFFFF 0%, #FFF5F5 100%)',
-                          boxShadow: '0 4px 14px rgba(127, 29, 29, 0.25), inset 0 0 0 1px rgba(127, 29, 29, 0.2)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>
-                          <div style={{
-                            position: 'absolute',
-                            top: '15px',
-                            left: '27px',
-                            width: '4px',
-                            height: '16px',
-                            background: 'var(--maroon-primary)',
-                            borderRadius: '3px',
-                            transformOrigin: 'bottom center',
-                            animation: 'maroonHandTick 12s linear infinite'
-                          }} />
-                          <div style={{
-                            position: 'absolute',
-                            top: '9px',
-                            left: '28px',
-                            width: '2px',
-                            height: '22px',
-                            background: 'var(--maroon-light)',
-                            borderRadius: '2px',
-                            transformOrigin: 'bottom center',
-                            animation: 'maroonHandTick 2.4s linear infinite'
-                          }} />
-                          <div style={{
-                            position: 'relative',
-                            width: '10px',
-                            height: '10px',
-                            borderRadius: '50%',
-                            background: 'var(--maroon-dark)',
-                            border: '2px solid #FFFFFF',
-                            boxShadow: '0 0 6px rgba(127, 29, 29, 0.6)',
-                            zIndex: 4
-                          }} />
+                      <div className="hero-loading-center">
+                        <div className="hero-loading-dial" aria-hidden="true">
+                          <div className="hero-loading-dial-outer" />
+                          <div className="hero-loading-dial-inner" />
+                          <div className="hero-loading-dial-core" />
                         </div>
+                        <span className="hero-loading-label">
+                          Loading featured timepiece...
+                        </span>
                       </div>
 
-                      <div style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '5px 14px',
-                        borderRadius: '20px',
-                        background: 'rgba(127, 29, 29, 0.08)',
-                        border: '1px solid rgba(127, 29, 29, 0.2)',
-                        marginTop: '18px',
-                        color: 'var(--maroon-primary)',
-                        fontSize: '0.74rem',
-                        fontWeight: 800,
-                        letterSpacing: '1px'
-                      }}>
-                        <span style={{
-                          width: '7px',
-                          height: '7px',
-                          borderRadius: '50%',
-                          background: 'var(--maroon-primary)',
-                          display: 'inline-block',
-                          animation: 'maroonBeacon 1.8s infinite'
-                        }} />
-                        CURATING FEATURED TIMEPIECES...
+                      <div className="hero-loading-footer" aria-hidden="true">
+                        <div className="hero-loading-bar" style={{ width: '132px', height: '10px', opacity: 0.42 }} />
+                        <div className="hero-loading-bar" style={{ width: '64%', height: '24px', opacity: 0.55 }} />
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                          <div className="hero-loading-bar" style={{ width: '98px', height: '18px', opacity: 0.48 }} />
+                          <div className="hero-loading-bar" style={{ width: '82px', height: '14px', opacity: 0.36 }} />
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -1028,10 +932,113 @@ export default function HomePage() {
           will-change: transform;
         }
 
-        .hero-featured-full:hover {
+        .hero-featured-full:not(.is-loading):hover {
           transform: translateY(-5px);
           border-color: rgba(255, 255, 255, 0.42) !important;
           box-shadow: 0 30px 72px rgba(0, 0, 0, 0.5), 0 0 28px rgba(153, 27, 27, 0.35) !important;
+        }
+
+        .hero-featured-full.is-loading {
+          pointer-events: none;
+        }
+
+        .hero-loading-dark {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          background: radial-gradient(circle at 50% 38%, rgba(127, 29, 29, 0.46) 0%, rgba(45, 7, 9, 0.94) 58%, #1C0A0B 100%);
+          display: flex;
+          flex-direction: column;
+          justify-content: flex-end;
+          overflow: hidden;
+        }
+
+        .hero-loading-shimmer {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(
+            110deg,
+            rgba(255, 255, 255, 0) 20%,
+            rgba(255, 255, 255, 0.055) 45%,
+            rgba(255, 255, 255, 0.09) 50%,
+            rgba(255, 255, 255, 0.055) 55%,
+            rgba(255, 255, 255, 0) 80%
+          );
+          background-size: 220% 100%;
+          animation: maroonShimmer 2s ease-in-out infinite;
+          pointer-events: none;
+        }
+
+        .hero-loading-center {
+          position: absolute;
+          top: 40%;
+          left: 0;
+          right: 0;
+          transform: translateY(-50%);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 14px;
+          z-index: 2;
+        }
+
+        .hero-loading-dial {
+          position: relative;
+          width: 68px;
+          height: 68px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .hero-loading-dial-outer {
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          border: 2px solid rgba(255, 255, 255, 0.14);
+          border-top-color: rgba(255, 255, 255, 0.92);
+          animation: dialSpinFast 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+
+        .hero-loading-dial-inner {
+          position: absolute;
+          inset: 11px;
+          border-radius: 50%;
+          border: 1.5px solid transparent;
+          border-bottom-color: rgba(255, 255, 255, 0.55);
+          border-left-color: rgba(255, 255, 255, 0.25);
+          animation: dialSpinReverse 2.2s linear infinite;
+        }
+
+        .hero-loading-dial-core {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: rgba(255, 255, 255, 0.9);
+          box-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+        }
+
+        .hero-loading-label {
+          font-size: 0.72rem;
+          font-weight: 700;
+          letter-spacing: 1.8px;
+          text-transform: uppercase;
+          color: rgba(255, 255, 255, 0.72);
+        }
+
+        .hero-loading-footer {
+          position: relative;
+          z-index: 2;
+          padding: 24px 26px 22px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          background: linear-gradient(to top, rgba(22, 4, 5, 0.85) 0%, rgba(22, 4, 5, 0.35) 65%, transparent 100%);
+        }
+
+        .hero-loading-bar {
+          border-radius: 6px;
+          background: rgba(255, 255, 255, 0.22);
         }
 
         .hero-featured-full:hover .hero-featured-photo-wrap {
@@ -1058,8 +1065,12 @@ export default function HomePage() {
         @media (prefers-reduced-motion: reduce) {
           .hero-featured-full,
           .hero-featured-photo-wrap,
-          .hero-view-details-link svg {
+          .hero-view-details-link svg,
+          .hero-loading-shimmer,
+          .hero-loading-dial-outer,
+          .hero-loading-dial-inner {
             transition: none !important;
+            animation: none !important;
           }
           .hero-featured-full:hover,
           .hero-featured-full:hover .hero-featured-photo-wrap,
