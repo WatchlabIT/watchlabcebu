@@ -904,11 +904,13 @@ export default function AdminDashboardPage() {
     setTxLocation(tx.location || 'Cebu City');
     setTxCategory(tx.category || 'Meetups');
     const rawBadge = String(tx.badge || tx.category || '').trim();
-    const normalizedBadge = /deliver/i.test(rawBadge)
-      ? 'Delivery'
-      : /meetup/i.test(rawBadge)
-        ? 'Meetups'
-        : (rawBadge || 'Meetups');
+    const normalizedBadge = /oversea/i.test(rawBadge)
+      ? 'Overseas Delivery'
+      : /deliver/i.test(rawBadge)
+        ? 'Delivery'
+        : /meetup/i.test(rawBadge)
+          ? 'Meetups'
+          : (rawBadge || 'Meetups');
     setTxBadge(normalizedBadge);
     setTxNote(tx.note || '');
     setTxImageUrl(tx.image_url || tx.image || '');
@@ -3310,7 +3312,8 @@ export default function AdminDashboardPage() {
                 >
                   <option value="Meetups">Meetups</option>
                   <option value="Delivery">Delivery</option>
-                  {txBadge && txBadge !== 'Meetups' && txBadge !== 'Delivery' && (
+                  <option value="Overseas Delivery">Overseas Delivery</option>
+                  {txBadge && txBadge !== 'Meetups' && txBadge !== 'Delivery' && txBadge !== 'Overseas Delivery' && (
                     <option value={txBadge}>{txBadge} (current)</option>
                   )}
                 </select>

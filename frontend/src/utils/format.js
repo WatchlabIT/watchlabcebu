@@ -159,6 +159,7 @@ export function getImageUrl(path) {
 export function formatTxCategory(tx) {
   const raw = String(tx?.badge || tx?.category || '').trim();
   if (!raw) return '';
+  if (/oversea/i.test(raw)) return 'Overseas Delivery';
   if (/meetup/i.test(raw)) return 'Meetups';
   if (/deliver/i.test(raw)) return 'Delivery';
   return raw;
