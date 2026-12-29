@@ -7,6 +7,14 @@ import MessengerIcon from '../components/MessengerIcon';
 import { fetchTransactions, fetchAboutSettings } from '../utils/api';
 import { getImageUrl, getMessengerUrl } from '../utils/format';
 
+function formatTxCategory(tx) {
+  const raw = String(tx?.badge || tx?.category || '').trim();
+  if (!raw) return '';
+  if (/meetup/i.test(raw)) return 'Meetups';
+  if (/deliver/i.test(raw)) return 'Delivery';
+  return raw;
+}
+
 export default function TransactionsPage() {
   const [activeFilter, setActiveFilter] = useState('All');
   const [transactions, setTransactions] = useState([]);
@@ -14,9 +22,32 @@ export default function TransactionsPage() {
   const [loading, setLoading] = useState(true);
   const [selectedTx, setSelectedTx] = useState(null);
   const [isClosingModal, setIsClosingModal] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
   const closeTimerRef = useRef(null);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handleChange = (e) => {
+      setIsMobile(e.matches);
+      if (!e.matches) {
+        if (closeTimerRef.current) {
+          clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+        setSelectedTx(null);
+        setIsClosingModal(false);
+      }
+    };
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
   const openTxModal = (tx) => {
+    if (!isMobile) return;
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
@@ -173,113 +204,182 @@ export default function TransactionsPage() {
               gap: '24px'
             }}
           >
-            {filteredTransactions.map((tx, idx) => (
-              <ScrollReveal key={tx.id} animation="up" delay={(idx % 4) * 80}>
-                <div
-                  className="glass-card tx-card"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`View transaction details for ${tx.title}`}
-                  onClick={() => openTxModal(tx)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      openTxModal(tx);
-                    }
-                  }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    borderRadius: '16px',
-                    overflow: 'hidden',
-                    position: 'relative',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {/* Clean Photo Card — Title Only (Description Opens in Popup) */}
-                  <div style={{
-                    position: 'relative',
-                    width: '100%',
-                    paddingTop: '125%',
-                    background: '#140607',
-                    overflow: 'hidden'
-                  }}>
-                    <ProtectedImage
-                      src={getImageUrl(tx.image_url || tx.image)}
-                      alt={tx.title}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover'
-                      }}
-                    />
-
-                    {/* Top Category Badge */}
-                    {(tx.badge || tx.category) && (
-                      <div
-                        className="tx-card-badge"
-                        style={{
-                          position: 'absolute',
-                          top: '12px',
-                          right: '12px',
-                          background: 'rgba(20, 6, 7, 0.72)',
-                          backdropFilter: 'blur(8px)',
-                          WebkitBackdropFilter: 'blur(8px)',
-                          color: '#FFFFFF',
-                          padding: '4px 12px',
-                          borderRadius: '12px',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          letterSpacing: '0.2px',
-                          zIndex: 3
-                        }}
-                      >
-                        {tx.badge || tx.category}
-                      </div>
-                    )}
-
-                    {/* Minimal Bottom Title Scrim (No Description on Main Grid) */}
+            {filteredTransactions.map((tx, idx) => {
+              const categoryLabel = formatTxCategory(tx);
+              return (
+                <ScrollReveal key={tx.id} animation="up" delay={(idx % 4) * 80}>
+                  <div
+                    className="glass-card tx-card"
+                    role={isMobile ? 'button' : undefined}
+                    tabIndex={isMobile ? 0 : undefined}
+                    aria-label={isMobile ? `View transaction details for ${tx.title}` : undefined}
+                    onClick={isMobile ? () => openTxModal(tx) : undefined}
+                    onKeyDown={isMobile ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openTxModal(tx);
+                      }
+                    } : undefined}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      borderRadius: '16px',
+                      overflow: 'hidden',
+                      position: 'relative',
+                      height: '100%',
+                      cursor: isMobile ? 'pointer' : 'default'
+                    }}
+                  >
+                    {/* Photo Area */}
                     <div
-                      className="tx-card-overlay"
+                      className="tx-card-media"
                       style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        padding: '32px 14px 14px',
-                        background: 'linear-gradient(to top, rgba(20, 4, 5, 0.88) 0%, rgba(20, 4, 5, 0.48) 52%, transparent 100%)',
-                        color: '#FFFFFF',
-                        zIndex: 4
+                        position: 'relative',
+                        width: '100%',
+                        paddingTop: '115%',
+                        background: '#140607',
+                        overflow: 'hidden',
+                        flexShrink: 0
                       }}
                     >
-                      <h3
-                        className="tx-card-title"
+                      <ProtectedImage
+                        src={getImageUrl(tx.image_url || tx.image)}
+                        alt={tx.title}
                         style={{
-                          fontSize: '1.05rem',
-                          fontWeight: 700,
-                          lineHeight: '1.25',
-                          margin: 0,
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover'
+                        }}
+                      />
+
+                      {/* Mobile-only corner tag & minimal title overlay (description opens in popup) */}
+                      {categoryLabel && (
+                        <div
+                          className="tx-card-badge"
+                          style={{
+                            position: 'absolute',
+                            top: '8px',
+                            right: '8px',
+                            background: 'rgba(20, 6, 7, 0.76)',
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                            color: '#FFFFFF',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontSize: '0.62rem',
+                            fontWeight: 700,
+                            letterSpacing: '0.4px',
+                            textTransform: 'uppercase',
+                            zIndex: 3
+                          }}
+                        >
+                          {categoryLabel}
+                        </div>
+                      )}
+
+                      <div
+                        className="tx-card-overlay"
+                        style={{
+                          position: 'absolute',
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          padding: '22px 10px 10px',
+                          background: 'linear-gradient(to top, rgba(20, 4, 5, 0.88) 0%, rgba(20, 4, 5, 0.48) 55%, transparent 100%)',
                           color: '#FFFFFF',
-                          fontFamily: 'var(--font-serif)',
-                          textShadow: '0 2px 8px rgba(0, 0, 0, 0.5)'
+                          zIndex: 4
+                        }}
+                      >
+                        <h3
+                          className="tx-card-title"
+                          style={{
+                            fontSize: '0.92rem',
+                            fontWeight: 700,
+                            lineHeight: '1.22',
+                            margin: 0,
+                            color: '#FFFFFF',
+                            fontFamily: 'var(--font-serif)',
+                            textShadow: '0 2px 8px rgba(0, 0, 0, 0.5)'
+                          }}
+                        >
+                          {tx.title}
+                        </h3>
+                      </div>
+                    </div>
+
+                    {/* Desktop-only Inline Details Footer (no popup window on PC) */}
+                    <div className="tx-card-details">
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                        {categoryLabel && (
+                          <span className="tx-category-tag">
+                            {categoryLabel}
+                          </span>
+                        )}
+                        {tx.location && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '0.76rem',
+                            color: 'var(--text-muted)',
+                            fontWeight: 600
+                          }}>
+                            <MapPin size={13} color="var(--maroon-primary)" />
+                            {tx.location}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3
+                        className="font-serif"
+                        style={{
+                          fontSize: '1.08rem',
+                          fontWeight: 800,
+                          color: 'var(--text-primary)',
+                          lineHeight: '1.3',
+                          margin: '0 0 6px'
                         }}
                       >
                         {tx.title}
                       </h3>
+
+                      {tx.subtitle && (
+                        <p style={{
+                          fontSize: '0.88rem',
+                          fontWeight: 600,
+                          color: 'var(--maroon-primary)',
+                          lineHeight: '1.45',
+                          margin: 0
+                        }}>
+                          {tx.subtitle}
+                        </p>
+                      )}
+
+                      {tx.note && (
+                        <p style={{
+                          fontSize: '0.84rem',
+                          color: 'var(--text-secondary)',
+                          lineHeight: '1.5',
+                          margin: '6px 0 0',
+                          whiteSpace: 'pre-line'
+                        }}>
+                          {tx.note}
+                        </p>
+                      )}
                     </div>
                   </div>
-                </div>
-              </ScrollReveal>
-            ))}
+                </ScrollReveal>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Transaction Details Popup Modal (Portaled for True Blurred Backdrop) */}
-      {selectedTx && typeof document !== 'undefined' && createPortal(
+      {/* Transaction Details Popup Modal (Mobile Only, Portaled for True Blurred Backdrop) */}
+      {isMobile && selectedTx && typeof document !== 'undefined' && createPortal(
         <div
           onClick={closeTxModal}
           className={`tx-modal-backdrop ${isClosingModal ? 'is-closing' : 'is-opening'}`}
@@ -351,33 +451,23 @@ export default function TransactionsPage() {
 
             <div className="tx-modal-body">
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                  {(selectedTx.badge || selectedTx.category) && (
-                    <span style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      padding: '3px 10px',
-                      borderRadius: '9999px',
-                      background: 'rgba(127, 29, 29, 0.08)',
-                      color: 'var(--maroon-primary)',
-                      border: '1px solid var(--border-subtle)',
-                      letterSpacing: '0.4px',
-                      textTransform: 'uppercase'
-                    }}>
-                      {selectedTx.badge || selectedTx.category}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+                  {formatTxCategory(selectedTx) && (
+                    <span className="tx-category-tag">
+                      {formatTxCategory(selectedTx)}
                     </span>
                   )}
-                  {(selectedTx.location || selectedTx.category) && (
+                  {selectedTx.location && (
                     <span style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
-                      fontSize: '0.76rem',
+                      fontSize: '0.78rem',
                       color: 'var(--text-muted)',
                       fontWeight: 600
                     }}>
                       <MapPin size={13} color="var(--maroon-primary)" />
-                      {[selectedTx.location, selectedTx.category].filter(Boolean).join(' • ')}
+                      {selectedTx.location}
                     </span>
                   )}
                 </div>
@@ -556,6 +646,33 @@ export default function TransactionsPage() {
           }
         }
 
+        .tx-category-tag {
+          display: inline-flex;
+          align-items: center;
+          font-size: 0.66rem;
+          font-weight: 800;
+          letter-spacing: 0.9px;
+          text-transform: uppercase;
+          color: #FFFFFF;
+          background: var(--maroon-gradient);
+          padding: 4px 10px;
+          border-radius: 6px;
+          box-shadow: 0 2px 8px rgba(127, 29, 29, 0.22);
+        }
+
+        /* Desktop: clean photo + full details inline below photo (no popup modal) */
+        .tx-card-badge,
+        .tx-card-overlay {
+          display: none;
+        }
+        .tx-card-details {
+          padding: 16px 16px 18px;
+          background: #FFFFFF;
+          display: flex;
+          flex-direction: column;
+          flex: 1;
+        }
+
         @media (max-width: 768px) {
           .tx-grid-container {
             grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -564,11 +681,18 @@ export default function TransactionsPage() {
           .tx-card {
             border-radius: 10px !important;
           }
+          .tx-card-media {
+            padding-top: 125% !important;
+          }
+          .tx-card-details {
+            display: none !important;
+          }
           .tx-card-badge {
+            display: block !important;
             top: 6px !important;
             right: 6px !important;
             padding: 2px 6px !important;
-            border-radius: 8px !important;
+            border-radius: 5px !important;
             font-size: 0.48rem !important;
             max-width: calc(100% - 12px);
             white-space: nowrap;
@@ -576,6 +700,7 @@ export default function TransactionsPage() {
             text-overflow: ellipsis;
           }
           .tx-card-overlay {
+            display: block !important;
             padding: 18px 7px 7px !important;
           }
           .tx-card-title {
