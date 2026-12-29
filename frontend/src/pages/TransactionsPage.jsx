@@ -1,32 +1,79 @@
-import React, { useEffect, useState } from 'react';
-import { ShieldCheck, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { ShieldCheck, RefreshCw, X, MapPin } from 'lucide-react';
 import ProtectedImage from '../components/ProtectedImage';
 import ScrollReveal from '../components/ScrollReveal';
-import { fetchTransactions } from '../utils/api';
-import { getImageUrl } from '../utils/format';
+import MessengerIcon from '../components/MessengerIcon';
+import { fetchTransactions, fetchAboutSettings } from '../utils/api';
+import { getImageUrl, getMessengerUrl } from '../utils/format';
 
 export default function TransactionsPage() {
   const [activeFilter, setActiveFilter] = useState('All');
   const [transactions, setTransactions] = useState([]);
+  const [about, setAbout] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [selectedTx, setSelectedTx] = useState(null);
+  const [isClosingModal, setIsClosingModal] = useState(false);
+  const closeTimerRef = useRef(null);
+
+  const openTxModal = (tx) => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsClosingModal(false);
+    setSelectedTx(tx);
+  };
+
+  const closeTxModal = () => {
+    if (!selectedTx || isClosingModal) return;
+    setIsClosingModal(true);
+    closeTimerRef.current = setTimeout(() => {
+      setSelectedTx(null);
+      setIsClosingModal(false);
+      closeTimerRef.current = null;
+    }, 280);
+  };
 
   useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedTx) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeTxModal();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [selectedTx, isClosingModal]);
+
+  useEffect(() => {
+    let active = true;
     async function loadData() {
       setLoading(true);
       try {
-        const res = await fetchTransactions();
+        const [res, aboutRes] = await Promise.all([
+          fetchTransactions(),
+          fetchAboutSettings().catch(() => null)
+        ]);
+        if (!active) return;
         const validList = (res && Array.isArray(res.transactions))
           ? res.transactions.filter(tx => tx && tx.title && (tx.image_url || tx.image))
           : [];
         setTransactions(validList);
+        if (aboutRes && aboutRes.about) setAbout(aboutRes.about);
       } catch (err) {
         console.error('Error fetching transactions:', err);
-        setTransactions([]);
+        if (active) setTransactions([]);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     loadData();
+    return () => { active = false; };
   }, []);
 
   const filteredTransactions = transactions.filter(tx => {
@@ -130,20 +177,31 @@ export default function TransactionsPage() {
               <ScrollReveal key={tx.id} animation="up" delay={(idx % 4) * 80}>
                 <div
                   className="glass-card tx-card"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`View transaction details for ${tx.title}`}
+                  onClick={() => openTxModal(tx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openTxModal(tx);
+                    }
+                  }}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
                     borderRadius: '16px',
                     overflow: 'hidden',
-                    position: 'relative'
+                    position: 'relative',
+                    cursor: 'pointer'
                   }}
                 >
-                  {/* Image Container */}
+                  {/* Clean Photo Card — Title Only (Description Opens in Popup) */}
                   <div style={{
                     position: 'relative',
                     width: '100%',
                     paddingTop: '125%',
-                    background: '#000',
+                    background: '#140607',
                     overflow: 'hidden'
                   }}>
                     <ProtectedImage
@@ -160,26 +218,30 @@ export default function TransactionsPage() {
                     />
 
                     {/* Top Category Badge */}
-                    <div
-                      className="tx-card-badge"
-                      style={{
-                        position: 'absolute',
-                        top: '12px',
-                        right: '12px',
-                        background: 'rgba(0, 0, 0, 0.75)',
-                        backdropFilter: 'blur(8px)',
-                        color: '#FFFFFF',
-                        padding: '4px 12px',
-                        borderRadius: '12px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        zIndex: 3
-                      }}
-                    >
-                      {tx.badge}
-                    </div>
+                    {(tx.badge || tx.category) && (
+                      <div
+                        className="tx-card-badge"
+                        style={{
+                          position: 'absolute',
+                          top: '12px',
+                          right: '12px',
+                          background: 'rgba(20, 6, 7, 0.72)',
+                          backdropFilter: 'blur(8px)',
+                          WebkitBackdropFilter: 'blur(8px)',
+                          color: '#FFFFFF',
+                          padding: '4px 12px',
+                          borderRadius: '12px',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          letterSpacing: '0.2px',
+                          zIndex: 3
+                        }}
+                      >
+                        {tx.badge || tx.category}
+                      </div>
+                    )}
 
-                    {/* Banner Overlay */}
+                    {/* Minimal Bottom Title Scrim (No Description on Main Grid) */}
                     <div
                       className="tx-card-overlay"
                       style={{
@@ -187,40 +249,26 @@ export default function TransactionsPage() {
                         bottom: 0,
                         left: 0,
                         right: 0,
-                        padding: '16px 14px',
-                        background: 'linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 70%, transparent 100%)',
+                        padding: '32px 14px 14px',
+                        background: 'linear-gradient(to top, rgba(20, 4, 5, 0.88) 0%, rgba(20, 4, 5, 0.48) 52%, transparent 100%)',
                         color: '#FFFFFF',
-                        zIndex: 4,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '4px'
+                        zIndex: 4
                       }}
                     >
                       <h3
                         className="tx-card-title"
                         style={{
-                          fontSize: '1.25rem',
-                          fontWeight: 800,
-                          lineHeight: '1.2',
+                          fontSize: '1.05rem',
+                          fontWeight: 700,
+                          lineHeight: '1.25',
                           margin: 0,
                           color: '#FFFFFF',
-                          fontFamily: 'var(--font-serif)'
+                          fontFamily: 'var(--font-serif)',
+                          textShadow: '0 2px 8px rgba(0, 0, 0, 0.5)'
                         }}
                       >
                         {tx.title}
                       </h3>
-                      <p
-                        className="tx-card-subtitle"
-                        style={{
-                          fontSize: '0.85rem',
-                          fontWeight: 600,
-                          margin: 0,
-                          color: '#E2E8F0',
-                          lineHeight: '1.3'
-                        }}
-                      >
-                        {tx.subtitle}
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -230,7 +278,284 @@ export default function TransactionsPage() {
         )}
       </div>
 
+      {/* Transaction Details Popup Modal (Portaled for True Blurred Backdrop) */}
+      {selectedTx && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={closeTxModal}
+          className={`tx-modal-backdrop ${isClosingModal ? 'is-closing' : 'is-opening'}`}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(24, 5, 6, 0.62)',
+            zIndex: 100000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tx-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className={`tx-modal-dialog ${isClosingModal ? 'is-closing' : 'is-opening'}`}
+            style={{
+              width: '100%',
+              maxWidth: '780px',
+              maxHeight: '90vh',
+              background: '#FFFFFF',
+              borderRadius: '22px',
+              overflow: 'hidden',
+              position: 'relative',
+              boxShadow: '0 28px 70px rgba(24, 5, 6, 0.45)',
+              display: 'grid'
+            }}
+          >
+            <button
+              type="button"
+              aria-label="Close transaction details"
+              onClick={closeTxModal}
+              style={{
+                position: 'absolute',
+                top: '14px',
+                right: '14px',
+                width: '36px',
+                height: '36px',
+                borderRadius: '50%',
+                background: 'rgba(20, 6, 7, 0.72)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                cursor: 'pointer',
+                zIndex: 10,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <X size={19} />
+            </button>
+
+            <div className="tx-modal-media">
+              <ProtectedImage
+                src={getImageUrl(selectedTx.image_url || selectedTx.image)}
+                alt={selectedTx.title}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  display: 'block'
+                }}
+              />
+            </div>
+
+            <div className="tx-modal-body">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                  {(selectedTx.badge || selectedTx.category) && (
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      padding: '3px 10px',
+                      borderRadius: '9999px',
+                      background: 'rgba(127, 29, 29, 0.08)',
+                      color: 'var(--maroon-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      letterSpacing: '0.4px',
+                      textTransform: 'uppercase'
+                    }}>
+                      {selectedTx.badge || selectedTx.category}
+                    </span>
+                  )}
+                  {(selectedTx.location || selectedTx.category) && (
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontSize: '0.76rem',
+                      color: 'var(--text-muted)',
+                      fontWeight: 600
+                    }}>
+                      <MapPin size={13} color="var(--maroon-primary)" />
+                      {[selectedTx.location, selectedTx.category].filter(Boolean).join(' • ')}
+                    </span>
+                  )}
+                </div>
+
+                <h2
+                  id="tx-modal-title"
+                  className="font-serif"
+                  style={{
+                    fontSize: 'clamp(1.35rem, 2.4vw, 1.75rem)',
+                    fontWeight: 800,
+                    color: 'var(--text-primary)',
+                    lineHeight: '1.22',
+                    margin: 0
+                  }}
+                >
+                  {selectedTx.title}
+                </h2>
+
+                {selectedTx.subtitle && (
+                  <p style={{
+                    fontSize: '1rem',
+                    fontWeight: 700,
+                    color: 'var(--maroon-primary)',
+                    lineHeight: '1.45',
+                    margin: 0
+                  }}>
+                    {selectedTx.subtitle}
+                  </p>
+                )}
+
+                {selectedTx.note && (
+                  <p style={{
+                    fontSize: '0.92rem',
+                    color: 'var(--text-secondary)',
+                    lineHeight: '1.6',
+                    margin: 0,
+                    whiteSpace: 'pre-line'
+                  }}>
+                    {selectedTx.note}
+                  </p>
+                )}
+              </div>
+
+              {(() => {
+                const messengerUrl = getMessengerUrl('', 0, about);
+                if (!messengerUrl) return null;
+                return (
+                  <a
+                    href={messengerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                    style={{
+                      width: '100%',
+                      padding: '12px 18px',
+                      borderRadius: '24px',
+                      background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                      color: '#FFFFFF',
+                      fontSize: '0.9rem',
+                      marginTop: '20px'
+                    }}
+                  >
+                    <MessengerIcon size={18} /> Inquire About Similar Watches
+                  </a>
+                );
+              })()}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       <style>{`
+        .tx-modal-dialog {
+          grid-template-columns: 1fr;
+          overflow-y: auto;
+        }
+        .tx-modal-media {
+          background: #140607;
+          height: 300px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 10px;
+        }
+        .tx-modal-body {
+          padding: 22px 22px 24px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          overflow-y: auto;
+        }
+        @media (min-width: 680px) {
+          .tx-modal-dialog {
+            grid-template-columns: minmax(280px, 50%) minmax(0, 50%);
+            min-height: 430px;
+          }
+          .tx-modal-media {
+            height: 100%;
+            min-height: 430px;
+            padding: 14px;
+          }
+          .tx-modal-body {
+            padding: 28px 30px;
+          }
+        }
+
+        .tx-modal-backdrop.is-opening {
+          animation: txBackdropIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .tx-modal-backdrop.is-closing {
+          animation: txBackdropOut 0.26s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .tx-modal-dialog.is-opening {
+          animation: txModalIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .tx-modal-dialog.is-closing {
+          animation: txModalOut 0.26s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+
+        @keyframes txBackdropIn {
+          from {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+          }
+          to {
+            opacity: 1;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+          }
+        }
+        @keyframes txBackdropOut {
+          from {
+            opacity: 1;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+          }
+          to {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+          }
+        }
+        @keyframes txModalIn {
+          from {
+            opacity: 0;
+            transform: translate3d(0, 18px, 0) scale(0.95);
+            border-radius: 30px;
+          }
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 22px;
+          }
+        }
+        @keyframes txModalOut {
+          from {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 22px;
+          }
+          to {
+            opacity: 0;
+            transform: translate3d(0, 14px, 0) scale(0.96);
+            border-radius: 30px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .tx-modal-backdrop.is-opening,
+          .tx-modal-backdrop.is-closing,
+          .tx-modal-dialog.is-opening,
+          .tx-modal-dialog.is-closing {
+            animation-duration: 0.01ms !important;
+          }
+        }
+
         @media (max-width: 768px) {
           .tx-grid-container {
             grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -251,22 +576,13 @@ export default function TransactionsPage() {
             text-overflow: ellipsis;
           }
           .tx-card-overlay {
-            padding: 12px 7px 7px !important;
-            gap: 2px !important;
+            padding: 18px 7px 7px !important;
           }
           .tx-card-title {
-            font-size: 0.66rem !important;
+            font-size: 0.64rem !important;
             line-height: 1.18 !important;
             display: -webkit-box;
             -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-          }
-          .tx-card-subtitle {
-            font-size: 0.52rem !important;
-            line-height: 1.2 !important;
-            display: -webkit-box;
-            -webkit-line-clamp: 1;
             -webkit-box-orient: vertical;
             overflow: hidden;
           }
