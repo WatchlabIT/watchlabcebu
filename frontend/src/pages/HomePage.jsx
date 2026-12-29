@@ -8,6 +8,8 @@ import MessengerIcon from '../components/MessengerIcon';
 import { fetchWatches, fetchTransactions, fetchAboutSettings } from '../utils/api';
 import { getImageUrl, getMessengerUrl, formatPrice, getSaleInfo } from '../utils/format';
 
+const HERO_SLIDE_DURATION_MS = 5000;
+
 export default function HomePage() {
   const [newArrivals, setNewArrivals] = useState([]);
   const [heroWatches, setHeroWatches] = useState([]);
@@ -21,6 +23,9 @@ export default function HomePage() {
 
   const highlightsScrollRef = useRef(null);
   const txScrollRef = useRef(null);
+  const slideStartedAtRef = useRef(0);
+  const remainingMsRef = useRef(HERO_SLIDE_DURATION_MS);
+  const lastSlideKeyRef = useRef('');
 
   const scrollContainer = (ref, direction) => {
     if (ref.current) {
@@ -46,9 +51,19 @@ export default function HomePage() {
           .sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0))
           .slice(0, 4);
         setNewArrivals(sortedArrivals);
-        const featuredList = watchesList.filter(w => w && (w.is_featured === true || w.is_featured === 'true' || w.is_featured === 'TRUE' || w.is_featured === 1));
+        const featuredList = watchesList.filter(
+          (w) =>
+            w &&
+            (w.is_featured === true ||
+              w.is_featured === 'true' ||
+              w.is_featured === 'TRUE' ||
+              w.is_featured === 1 ||
+              w.is_featured === '1')
+        );
         const finalHeroList = featuredList.length > 0 ? featuredList : (watchesList.length > 0 ? [watchesList[0]] : []);
         setHeroWatches(finalHeroList);
+        setHeroIndex(0);
+        setOutgoingHero(null);
 
         const txList = txData.transactions || [];
         const filteredTx = txList.filter(t => t && t.is_featured !== false && (t.image_url || t.image) && t.title);
@@ -62,54 +77,77 @@ export default function HomePage() {
     load();
   }, []);
 
+  const safeHeroIndex = heroWatches.length > 0 ? heroIndex % heroWatches.length : 0;
+
   const triggerSlideChange = (newIndex, direction) => {
-    if (newIndex === heroIndex || heroWatches.length <= 1) return;
-    setOutgoingHero(heroWatches[heroIndex] || null);
+    if (heroWatches.length <= 1) return;
+    const boundedNext = ((newIndex % heroWatches.length) + heroWatches.length) % heroWatches.length;
+    if (boundedNext === safeHeroIndex) return;
+    setOutgoingHero(heroWatches[safeHeroIndex] || null);
     setSlideDirection(direction);
-    setHeroIndex(newIndex);
+    setHeroIndex(boundedNext);
   };
 
   const handleNextSlide = () => {
     if (heroWatches.length <= 1) return;
-    const nextIdx = (heroIndex + 1) % heroWatches.length;
-    triggerSlideChange(nextIdx, 'next');
+    triggerSlideChange(safeHeroIndex + 1, 'next');
   };
 
   const handlePrevSlide = () => {
     if (heroWatches.length <= 1) return;
-    const prevIdx = (heroIndex - 1 + heroWatches.length) % heroWatches.length;
-    triggerSlideChange(prevIdx, 'prev');
+    triggerSlideChange(safeHeroIndex - 1, 'prev');
   };
 
   const handleDotClick = (idx) => {
-    if (idx === heroIndex) return;
-    triggerSlideChange(idx, idx > heroIndex ? 'next' : 'prev');
+    if (idx === safeHeroIndex) return;
+    triggerSlideChange(idx, idx > safeHeroIndex ? 'next' : 'prev');
   };
 
-  // Clear outgoing hero after cross-fade animation completes (500ms)
+  // Clear outgoing hero after cross-fade animation completes (550ms)
   useEffect(() => {
     if (!outgoingHero) return;
     const timer = setTimeout(() => {
       setOutgoingHero(null);
-    }, 500);
+    }, 550);
     return () => clearTimeout(timer);
   }, [outgoingHero]);
 
-  // Auto-play timer for Hero Slideshow (cycles every 5s unless hovered)
+  // Auto-play timer for Hero Slideshow (stays synced with progress bar on pause/resume and resets on slide change)
   useEffect(() => {
-    if (heroWatches.length <= 1 || isPaused) return;
-    const interval = setInterval(() => {
-      setHeroIndex(currentIdx => {
-        const nextIdx = (currentIdx + 1) % heroWatches.length;
-        setOutgoingHero(heroWatches[currentIdx] || null);
-        setSlideDirection('next');
-        return nextIdx;
-      });
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [heroWatches, isPaused]);
+    if (heroWatches.length <= 1) return;
+    const slideKey = `${safeHeroIndex}-${heroWatches.length}`;
+    if (lastSlideKeyRef.current !== slideKey) {
+      lastSlideKeyRef.current = slideKey;
+      remainingMsRef.current = HERO_SLIDE_DURATION_MS;
+    }
+    if (isPaused) return;
 
-  const currentHero = heroWatches[heroIndex] || heroWatches[0] || null;
+    slideStartedAtRef.current = Date.now();
+    const timer = setTimeout(() => {
+      const nextIdx = (safeHeroIndex + 1) % heroWatches.length;
+      setOutgoingHero(heroWatches[safeHeroIndex] || null);
+      setSlideDirection('next');
+      setHeroIndex(nextIdx);
+    }, remainingMsRef.current);
+
+    return () => {
+      clearTimeout(timer);
+      const elapsed = Date.now() - slideStartedAtRef.current;
+      remainingMsRef.current = Math.max(0, remainingMsRef.current - elapsed);
+    };
+  }, [safeHeroIndex, heroWatches, isPaused]);
+
+  // Preload next slide image for smooth transitions
+  useEffect(() => {
+    if (heroWatches.length <= 1) return;
+    const nextHero = heroWatches[(safeHeroIndex + 1) % heroWatches.length];
+    if (nextHero && nextHero.image_url) {
+      const preloader = new Image();
+      preloader.src = getImageUrl(nextHero.image_url);
+    }
+  }, [safeHeroIndex, heroWatches]);
+
+  const currentHero = heroWatches[safeHeroIndex] || heroWatches[0] || null;
 
   return (
     <div className="page-fade-in">
@@ -204,8 +242,12 @@ export default function HomePage() {
             <ScrollReveal animation="right" delay={150}>
               <div
                 style={{ position: 'relative' }}
-                onMouseEnter={() => setIsPaused(true)}
-                onMouseLeave={() => setIsPaused(false)}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') setIsPaused(true);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') setIsPaused(false);
+                }}
               >
                 <div
                   className={loading ? '' : 'hero-featured-full'}
@@ -375,9 +417,10 @@ export default function HomePage() {
                           }}
                         >
                           <ProtectedImage
-                            key={`hero-img-${currentHero.id || heroIndex}-${heroIndex}`}
+                            key={`hero-img-${currentHero.id || safeHeroIndex}-${safeHeroIndex}`}
                             src={getImageUrl(currentHero.image_url)}
                             alt={currentHero.name}
+                            loading="eager"
                             className={slideDirection === 'next' ? 'hero-animate-next' : 'hero-animate-prev'}
                             style={{
                               position: 'absolute',
@@ -492,7 +535,7 @@ export default function HomePage() {
                       {/* Minimal Overlay Text Pinned to Bottom */}
                       {currentHero && (
                         <div
-                          key={`hero-text-${currentHero.id || heroIndex}-${heroIndex}`}
+                          key={`hero-text-${currentHero.id || safeHeroIndex}-${safeHeroIndex}`}
                           className="hero-text-animate"
                           style={{
                             position: 'absolute',
@@ -514,7 +557,7 @@ export default function HomePage() {
                             textTransform: 'uppercase',
                             textShadow: '0 1px 6px rgba(0, 0, 0, 0.5)'
                           }}>
-                            FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${heroIndex + 1}/${heroWatches.length})` : ''}
+                            FEATURED TIMEPIECE {heroWatches.length > 1 ? `(${safeHeroIndex + 1}/${heroWatches.length})` : ''}
                           </div>
 
                           <div style={{
@@ -605,10 +648,10 @@ export default function HomePage() {
                                   onClick={() => handleDotClick(idx)}
                                   aria-label={`Go to slide ${idx + 1}`}
                                   style={{
-                                    width: idx === heroIndex ? '22px' : '6px',
+                                    width: idx === safeHeroIndex ? '22px' : '6px',
                                     height: '6px',
                                     borderRadius: '3px',
-                                    background: idx === heroIndex ? '#FFFFFF' : 'rgba(255, 255, 255, 0.42)',
+                                    background: idx === safeHeroIndex ? '#FFFFFF' : 'rgba(255, 255, 255, 0.42)',
                                     border: 'none',
                                     padding: 0,
                                     cursor: 'pointer',
@@ -618,6 +661,20 @@ export default function HomePage() {
                               ))}
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {/* Subtle Slideshow Timer Progress Bar */}
+                      {heroWatches.length > 1 && currentHero && (
+                        <div className="hero-progress-track" aria-hidden="true">
+                          <div
+                            key={`hero-progress-${currentHero.id || safeHeroIndex}-${safeHeroIndex}`}
+                            className="hero-progress-fill"
+                            style={{
+                              animationDuration: `${HERO_SLIDE_DURATION_MS}ms`,
+                              animationPlayState: isPaused ? 'paused' : 'running'
+                            }}
+                          />
                         </div>
                       )}
                     </>

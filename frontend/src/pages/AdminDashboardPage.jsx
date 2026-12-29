@@ -97,6 +97,7 @@ export default function AdminDashboardPage() {
   // Stock & Hero Mutation States
   const [updatingStockId, setUpdatingStockId] = useState(null);
   const [updatingHeroIds, setUpdatingHeroIds] = useState([]);
+  const updatingHeroIdsRef = useRef(new Set());
 
   // Watch Form Modal State
   const [showWatchModal, setShowWatchModal] = useState(false);
@@ -298,7 +299,7 @@ export default function AdminDashboardPage() {
   }, [watches]);
 
   const isWatchFeatured = (w) =>
-    w && (w.is_featured === true || w.is_featured === 'true' || w.is_featured === 'TRUE' || w.is_featured === 1);
+    w && (w.is_featured === true || w.is_featured === 'true' || w.is_featured === 'TRUE' || w.is_featured === 1 || w.is_featured === '1');
 
   const featuredTxCount = useMemo(
     () => transactions.filter((t) => t && t.is_featured !== false).length,
@@ -541,13 +542,14 @@ export default function AdminDashboardPage() {
   // Multi-hero toggle: starring/unstarring updates only the selected watch
   const handleToggleFeaturedWatch = async (watch) => {
     const targetIdStr = String(watch.id).trim();
-    if (updatingHeroIds.includes(targetIdStr)) return;
+    if (updatingHeroIdsRef.current.has(targetIdStr)) return;
     setActionError(null);
 
     const currentlyFeatured = isWatchFeatured(watch);
     const nextFeatured = !currentlyFeatured;
 
-    setUpdatingHeroIds((prev) => [...prev, targetIdStr]);
+    updatingHeroIdsRef.current.add(targetIdStr);
+    setUpdatingHeroIds((prev) => (prev.includes(targetIdStr) ? prev : [...prev, targetIdStr]));
 
     // Optimistic update (keep all other featured watches unchanged)
     setWatches((prev) =>
@@ -557,7 +559,12 @@ export default function AdminDashboardPage() {
     );
 
     try {
-      await updateWatch(watch.id, { is_featured: nextFeatured });
+      const res = await updateWatch(watch.id, { is_featured: nextFeatured });
+      if (res && res.watch) {
+        setWatches((prev) =>
+          prev.map((w) => (String(w.id).trim() === targetIdStr ? { ...w, ...res.watch } : w))
+        );
+      }
     } catch (err) {
       setWatches((prev) =>
         prev.map((w) =>
@@ -566,6 +573,7 @@ export default function AdminDashboardPage() {
       );
       setActionError('Failed to update homepage featured watch: ' + (err.message || 'Server error'));
     } finally {
+      updatingHeroIdsRef.current.delete(targetIdStr);
       setUpdatingHeroIds((prev) => prev.filter((id) => id !== targetIdStr));
     }
   };

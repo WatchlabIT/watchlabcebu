@@ -584,6 +584,38 @@ img, .protected-image {
   will-change: transform, opacity;
 }
 
+@keyframes heroProgressFill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.hero-progress-track {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hero-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.88);
+  transform-origin: left center;
+  animation-name: heroProgressFill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
 /* Responsive Mobile Watch Collection List View */
 @media (max-width: 768px) {
   .watch-card-list {

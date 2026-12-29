@@ -137,22 +137,15 @@ const mediaLimiter = makeLimiter({
   message: 'Too many media requests. Please slow down.'
 });
 
-// Smart Cache-Control: never cache auth/admin/AI; allow brief safe edge caching on public catalog
+// Never cache mutable API responses (auth/admin/AI/catalog/settings) so admin updates
+// like hero selections, stock, prices, and contact info reflect immediately.
+// Binary image endpoints (/api/media/*) are versioned with ?v= and handle their own caching.
 app.use('/api', (req, res, next) => {
   if (req.path.startsWith('/media/')) {
     return mediaLimiter(req, res, next);
   }
-  if (
-    req.path.startsWith('/auth') ||
-    req.path.startsWith('/admin') ||
-    req.path.startsWith('/ai') ||
-    req.method !== 'GET'
-  ) {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-    res.setHeader('Pragma', 'no-cache');
-  } else {
-    res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=300');
-  }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
   return globalApiLimiter(req, res, next);
 });
 

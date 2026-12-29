@@ -71,6 +71,7 @@ function getBaseHeaders(extra = {}) {
 function apiFetch(url, options = {}) {
   return fetch(url, {
     credentials: 'include',
+    cache: 'no-store',
     ...options,
     headers: getBaseHeaders(options.headers || {})
   });

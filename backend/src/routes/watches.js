@@ -397,22 +397,33 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
       return res.status(400).json({ error: 'Invalid Original Price.' });
     }
 
+    const updatingPricingFields =
+      priceRes.value !== undefined || isOnSaleDefined || originalPriceRes.value !== undefined;
     const effectivePrice = priceRes.value !== undefined ? priceRes.value : Number(existingWatch.price);
     const effectiveOnSale = isOnSaleDefined ? isOnSaleBool : Boolean(existingWatch.is_on_sale);
     const effectiveOriginal = originalPriceRes.value !== undefined ? originalPriceRes.value : existingWatch.original_price;
-    if (effectiveOnSale && (effectiveOriginal === undefined || effectiveOriginal === null || Number(effectiveOriginal) <= effectivePrice)) {
+    if (
+      updatingPricingFields &&
+      effectiveOnSale &&
+      (effectiveOriginal === undefined || effectiveOriginal === null || Number(effectiveOriginal) <= effectivePrice)
+    ) {
       return res.status(400).json({ error: 'Original price must be higher than the sale price when marked On Sale.' });
     }
 
     const isFeaturedDefined = req.body?.is_featured !== undefined;
-    const isFeaturedBool = req.body?.is_featured === true || req.body?.is_featured === 'true' || req.body?.is_featured === 1;
+    const isFeaturedBool =
+      req.body?.is_featured === true ||
+      req.body?.is_featured === 'true' ||
+      req.body?.is_featured === 'TRUE' ||
+      req.body?.is_featured === 1 ||
+      req.body?.is_featured === '1';
 
     const updatedWatch = dbOps.updateWatch(req.params.id, {
       name: nameRes.value || undefined,
       brand: brandRes.value || undefined,
       price: priceRes.value,
-      original_price: effectiveOnSale ? Number(effectiveOriginal) : null,
-      is_on_sale: effectiveOnSale,
+      original_price: updatingPricingFields ? (effectiveOnSale ? Number(effectiveOriginal) : null) : undefined,
+      is_on_sale: updatingPricingFields ? effectiveOnSale : undefined,
       stock: stockRes.value,
       condition: conditionRes.value || undefined,
       gender: genderRes.value && ALLOWED_GENDERS.has(genderRes.value) ? genderRes.value : undefined,
