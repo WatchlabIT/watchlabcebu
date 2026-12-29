@@ -301,11 +301,12 @@ body {
   border: 1px solid #D1D5DB;
 }
 
-/* Page Container */
+/* Page Container (Full-width fluid widescreen on desktop with balanced gutters) */
 .container {
-  max-width: 1280px;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(20px, 3vw, 48px);
 }
 
 @media (max-width: 768px) {
