@@ -1160,6 +1160,19 @@ img, .protected-image {
   box-shadow: 0 4px 12px rgba(127, 29, 29, 0.25);
 }
 
+.admin-btn-icon.is-new-arrival {
+  border-color: #B45309;
+  background: #FEF3C7;
+  color: #92400E;
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.2);
+}
+
+.admin-btn-icon.is-new-arrival:hover:not(:disabled) {
+  background: #FDE68A;
+  border-color: #92400E;
+  color: #78350F;
+}
+
 .admin-input,
 .admin-select,
 .admin-textarea {

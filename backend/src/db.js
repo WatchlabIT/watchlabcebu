@@ -264,14 +264,24 @@ const dbOps = {
     return result;
   },
 
-  getNewArrivals: async (limit = 4) => {
-    const safeLimit = Number.isInteger(Number(limit))
-      ? Math.min(50, Math.max(1, Number(limit)))
-      : 4;
+  getNewArrivals: async (limit) => {
     const watches = await dbOps.getRawWatchesList();
-    return [...watches]
-      .sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0))
-      .slice(0, safeLimit);
+    const flagged = watches
+      .filter(
+        (w) =>
+          w &&
+          (w.is_new_arrival === true ||
+            w.is_new_arrival === 'true' ||
+            w.is_new_arrival === 'TRUE' ||
+            w.is_new_arrival === 1 ||
+            w.is_new_arrival === '1')
+      )
+      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0) || new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0));
+    if (limit !== undefined && limit !== null && Number.isInteger(Number(limit))) {
+      const safeLimit = Math.min(100, Math.max(1, Number(limit)));
+      return flagged.slice(0, safeLimit);
+    }
+    return flagged;
   },
 
   getWatchById: async (id) => {
@@ -310,6 +320,7 @@ const dbOps = {
       image_url: imagesArray[0] || watchData.image_url || '',
       images: imagesArray,
       is_featured: Boolean(watchData.is_featured),
+      is_new_arrival: Boolean(watchData.is_new_arrival),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -355,6 +366,7 @@ const dbOps = {
       images: newImages,
       image_url: newImages[0] || (watchData.image_url !== undefined ? watchData.image_url : existing.image_url),
       is_featured: watchData.is_featured !== undefined ? Boolean(watchData.is_featured) : Boolean(existing.is_featured),
+      is_new_arrival: watchData.is_new_arrival !== undefined ? Boolean(watchData.is_new_arrival) : Boolean(existing.is_new_arrival),
       updated_at: new Date().toISOString()
     };
 

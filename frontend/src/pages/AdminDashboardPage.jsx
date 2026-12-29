@@ -94,10 +94,12 @@ export default function AdminDashboardPage() {
   const addDropdownRef = useRef(null);
   const menuContainerRef = useRef(null);
 
-  // Stock & Hero Mutation States
+  // Stock, Hero & New Arrivals Mutation States
   const [updatingStockId, setUpdatingStockId] = useState(null);
   const [updatingHeroIds, setUpdatingHeroIds] = useState([]);
   const updatingHeroIdsRef = useRef(new Set());
+  const [updatingNewArrivalIds, setUpdatingNewArrivalIds] = useState([]);
+  const updatingNewArrivalIdsRef = useRef(new Set());
 
   // Watch Form Modal State
   const [showWatchModal, setShowWatchModal] = useState(false);
@@ -300,6 +302,9 @@ export default function AdminDashboardPage() {
   const isWatchFeatured = (w) =>
     w && (w.is_featured === true || w.is_featured === 'true' || w.is_featured === 'TRUE' || w.is_featured === 1 || w.is_featured === '1');
 
+  const isWatchNewArrival = (w) =>
+    w && (w.is_new_arrival === true || w.is_new_arrival === 'true' || w.is_new_arrival === 'TRUE' || w.is_new_arrival === 1 || w.is_new_arrival === '1');
+
   const featuredTxCount = useMemo(
     () => transactions.filter((t) => t && t.is_featured !== false).length,
     [transactions]
@@ -319,6 +324,14 @@ export default function AdminDashboardPage() {
     () =>
       watches
         .filter((w) => isWatchFeatured(w))
+        .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)),
+    [watches]
+  );
+
+  const newArrivalWatches = useMemo(
+    () =>
+      watches
+        .filter((w) => isWatchNewArrival(w))
         .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)),
     [watches]
   );
@@ -574,6 +587,45 @@ export default function AdminDashboardPage() {
     } finally {
       updatingHeroIdsRef.current.delete(targetIdStr);
       setUpdatingHeroIds((prev) => prev.filter((id) => id !== targetIdStr));
+    }
+  };
+
+  // Multi-select New Arrivals toggle: updates only the selected watch
+  const handleToggleNewArrivalWatch = async (watch) => {
+    const targetIdStr = String(watch.id).trim();
+    if (updatingNewArrivalIdsRef.current.has(targetIdStr)) return;
+    setActionError(null);
+
+    const currentlyNewArrival = isWatchNewArrival(watch);
+    const nextNewArrival = !currentlyNewArrival;
+
+    updatingNewArrivalIdsRef.current.add(targetIdStr);
+    setUpdatingNewArrivalIds((prev) => (prev.includes(targetIdStr) ? prev : [...prev, targetIdStr]));
+
+    // Optimistic update (keep all other new arrivals unchanged)
+    setWatches((prev) =>
+      prev.map((w) =>
+        String(w.id).trim() === targetIdStr ? { ...w, is_new_arrival: nextNewArrival } : w
+      )
+    );
+
+    try {
+      const res = await updateWatch(watch.id, { is_new_arrival: nextNewArrival });
+      if (res && res.watch) {
+        setWatches((prev) =>
+          prev.map((w) => (String(w.id).trim() === targetIdStr ? { ...w, ...res.watch } : w))
+        );
+      }
+    } catch (err) {
+      setWatches((prev) =>
+        prev.map((w) =>
+          String(w.id).trim() === targetIdStr ? { ...w, is_new_arrival: currentlyNewArrival } : w
+        )
+      );
+      setActionError('Failed to update New Arrivals: ' + (err.message || 'Server error'));
+    } finally {
+      updatingNewArrivalIdsRef.current.delete(targetIdStr);
+      setUpdatingNewArrivalIds((prev) => prev.filter((id) => id !== targetIdStr));
     }
   };
 
@@ -1658,6 +1710,139 @@ export default function AdminDashboardPage() {
               )}
             </section>
 
+            {/* Homepage New Arrivals Panel */}
+            <section
+              className={`admin-card admin-hero-card ${newArrivalWatches.length > 1 ? 'is-multiple' : ''}`}
+              aria-label="Homepage new arrivals watches"
+            >
+              {loading ? (
+                <>
+                  <div className="admin-hero-main">
+                    <div className="admin-hero-thumb" style={{ borderColor: '#B45309', color: '#92400E' }}>
+                      <Sparkles size={22} aria-hidden="true" />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="admin-hero-label">New Arrivals on your homepage</div>
+                      <div className="admin-hero-title" style={{ color: '#92400E' }}>Loading new arrivals...</div>
+                    </div>
+                  </div>
+                  <div className="admin-hero-hint">Click the sparkles icon below to add watches</div>
+                </>
+              ) : newArrivalWatches.length === 0 ? (
+                <>
+                  <div className="admin-hero-main is-morph-key" key="na-none">
+                    <div className="admin-hero-thumb" style={{ borderColor: '#B45309', color: '#92400E' }}>
+                      <Sparkles size={22} aria-hidden="true" />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="admin-hero-label">New Arrivals on your homepage</div>
+                      <div className="admin-hero-title" style={{ color: '#92400E' }}>No new arrivals selected yet</div>
+                    </div>
+                  </div>
+                  <div className="admin-hero-hint">
+                    Click the sparkles icon below to add watches to New Arrivals
+                  </div>
+                </>
+              ) : newArrivalWatches.length === 1 ? (
+                <>
+                  <div className="admin-hero-main is-morph-key" key={`na-${newArrivalWatches[0].id}`}>
+                    <div className="admin-hero-thumb" style={{ borderColor: '#B45309' }}>
+                      <ProtectedImage
+                        src={getImageUrl(newArrivalWatches[0].image_url)}
+                        alt={`${newArrivalWatches[0].brand} ${newArrivalWatches[0].name}`}
+                        loading="eager"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="admin-hero-label">New Arrivals on your homepage</div>
+                      <div className="admin-hero-title" style={{ color: '#92400E' }}>
+                        {(() => {
+                          const nw = newArrivalWatches[0];
+                          const nSale = getSaleInfo(nw);
+                          return nSale.isOnSale ? (
+                            <span className="sale-price-wrap" style={{ gap: '10px' }}>
+                              <span>{nw.brand} {nw.name},</span>
+                              <span className="price-original" style={{ fontSize: '0.98rem' }}>
+                                {formatPrice(nSale.originalPrice)}
+                              </span>
+                              <span className="price-sale">{formatPrice(nSale.salePrice)}</span>
+                              <span className="badge-sale">SALE -{nSale.discountPercent}%</span>
+                            </span>
+                          ) : (
+                            `${nw.brand} ${nw.name}, ${formatPrice(nw.price)}`
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="admin-hero-hint">
+                    Select more watches below to grow the New Arrivals row
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="admin-hero-header">
+                    <div className="admin-hero-label" style={{ marginBottom: 0 }}>
+                      New Arrivals on your homepage ({newArrivalWatches.length} watches)
+                    </div>
+                    <div className="admin-hero-hint">
+                      Displayed in the sideways scrollable New Arrivals row
+                    </div>
+                  </div>
+                  <div className="admin-hero-list">
+                    {newArrivalWatches.map((nw) => {
+                      const nwIdStr = String(nw.id).trim();
+                      const nSale = getSaleInfo(nw);
+                      return (
+                        <div
+                          key={nw.id}
+                          className="admin-hero-chip"
+                          style={{ background: '#FFFBEB', borderColor: 'rgba(180, 83, 9, 0.28)' }}
+                        >
+                          <div className="admin-hero-chip-thumb" style={{ borderColor: '#B45309' }}>
+                            <ProtectedImage
+                              src={getImageUrl(nw.image_url)}
+                              alt={`${nw.brand} ${nw.name}`}
+                              loading="eager"
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          </div>
+                          <div className="admin-hero-chip-info">
+                            <div className="admin-hero-chip-name" style={{ color: '#92400E' }}>
+                              {nw.brand} {nw.name}
+                            </div>
+                            <div className="admin-hero-chip-price">
+                              {nSale.isOnSale ? (
+                                <>
+                                  <span className="price-original" style={{ fontSize: '0.74rem' }}>
+                                    {formatPrice(nSale.originalPrice)}
+                                  </span>
+                                  <span>{formatPrice(nSale.salePrice)}</span>
+                                </>
+                              ) : (
+                                formatPrice(nw.price)
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="admin-hero-chip-remove"
+                            aria-label={`Remove ${nw.name} from New Arrivals`}
+                            title="Remove from New Arrivals"
+                            disabled={updatingNewArrivalIds.includes(nwIdStr)}
+                            onClick={() => handleToggleNewArrivalWatch(nw)}
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+
             {/* Inventory Table Card */}
             <section className="admin-card admin-table-card" aria-label="Watch inventory table">
               {/* Search & Status Filters */}
@@ -1754,7 +1939,8 @@ export default function AdminDashboardPage() {
                         <th scope="col">Fit</th>
                         <th scope="col" style={{ textAlign: 'right' }}>Price</th>
                         <th scope="col">Stock</th>
-                        <th scope="col">Homepage</th>
+                        <th scope="col">Hero</th>
+                        <th scope="col">New arrival</th>
                         <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
                       </tr>
                     </thead>
@@ -1762,6 +1948,7 @@ export default function AdminDashboardPage() {
                       {filteredWatches.map((w) => {
                         const stockNum = Math.max(0, Number(w.stock || 0));
                         const isStarred = isWatchFeatured(w);
+                        const isNewArrival = isWatchNewArrival(w);
                         const isMenuOpen = openMenuWatch?.id === w.id;
                         const condLabel = String(w.condition || 'Pre-Owned').toLowerCase();
 
@@ -1861,6 +2048,33 @@ export default function AdminDashboardPage() {
                                   size={18}
                                   aria-hidden="true"
                                   fill={isStarred ? 'currentColor' : 'none'}
+                                />
+                              </button>
+                            </td>
+
+                            {/* New Arrivals Toggle */}
+                            <td>
+                              <button
+                                type="button"
+                                className={`admin-btn-icon ${isNewArrival ? 'is-new-arrival' : ''}`}
+                                aria-label={
+                                  isNewArrival
+                                    ? `Remove ${w.name} from New Arrivals`
+                                    : `Add ${w.name} to New Arrivals`
+                                }
+                                title={
+                                  isNewArrival
+                                    ? 'Remove from New Arrivals'
+                                    : 'Add to New Arrivals'
+                                }
+                                aria-pressed={isNewArrival}
+                                disabled={updatingNewArrivalIds.includes(String(w.id).trim())}
+                                onClick={() => handleToggleNewArrivalWatch(w)}
+                              >
+                                <Sparkles
+                                  size={18}
+                                  aria-hidden="true"
+                                  fill={isNewArrival ? 'currentColor' : 'none'}
                                 />
                               </button>
                             </td>

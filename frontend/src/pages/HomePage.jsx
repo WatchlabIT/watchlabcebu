@@ -49,10 +49,16 @@ export default function HomePage() {
         }
 
         const watchesList = allWatchesData.watches || [];
-        const sortedArrivals = [...watchesList]
-          .sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0))
-          .slice(0, 8);
-        setNewArrivals(sortedArrivals);
+        const manualNewArrivals = watchesList.filter(
+          (w) =>
+            w &&
+            (w.is_new_arrival === true ||
+              w.is_new_arrival === 'true' ||
+              w.is_new_arrival === 'TRUE' ||
+              w.is_new_arrival === 1 ||
+              w.is_new_arrival === '1')
+        );
+        setNewArrivals(manualNewArrivals);
         const featuredList = watchesList.filter(
           (w) =>
             w &&

@@ -332,7 +332,18 @@ router.post('/watches', requireAdminAuth, csrfOriginCheck, upload.any(), async (
       return res.status(400).json({ error: 'Original price must be higher than the sale price when marked On Sale.' });
     }
 
-    const isFeaturedBool = req.body?.is_featured === true || req.body?.is_featured === 'true' || req.body?.is_featured === 1;
+    const isFeaturedBool =
+      req.body?.is_featured === true ||
+      req.body?.is_featured === 'true' ||
+      req.body?.is_featured === 'TRUE' ||
+      req.body?.is_featured === 1 ||
+      req.body?.is_featured === '1';
+    const isNewArrivalBool =
+      req.body?.is_new_arrival === true ||
+      req.body?.is_new_arrival === 'true' ||
+      req.body?.is_new_arrival === 'TRUE' ||
+      req.body?.is_new_arrival === 1 ||
+      req.body?.is_new_arrival === '1';
 
     const newWatch = dbOps.createWatch({
       name: nameRes.value,
@@ -346,7 +357,8 @@ router.post('/watches', requireAdminAuth, csrfOriginCheck, upload.any(), async (
       description: descRes.value,
       image_url: images[0],
       images,
-      is_featured: isFeaturedBool
+      is_featured: isFeaturedBool,
+      is_new_arrival: isNewArrivalBool
     });
 
     return res.status(201).json({ message: 'Watch created successfully.', watch: serializeWatch(newWatch) });
@@ -453,6 +465,13 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
       req.body?.is_featured === 'TRUE' ||
       req.body?.is_featured === 1 ||
       req.body?.is_featured === '1';
+    const isNewArrivalDefined = req.body?.is_new_arrival !== undefined;
+    const isNewArrivalBool =
+      req.body?.is_new_arrival === true ||
+      req.body?.is_new_arrival === 'true' ||
+      req.body?.is_new_arrival === 'TRUE' ||
+      req.body?.is_new_arrival === 1 ||
+      req.body?.is_new_arrival === '1';
 
     const updatedWatch = dbOps.updateWatch(req.params.id, {
       name: nameRes.value || undefined,
@@ -466,7 +485,8 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
       description: descRes.value || undefined,
       images: images && images.length > 0 ? images : undefined,
       image_url: images && images.length > 0 ? images[0] : undefined,
-      is_featured: isFeaturedDefined ? isFeaturedBool : undefined
+      is_featured: isFeaturedDefined ? isFeaturedBool : undefined,
+      is_new_arrival: isNewArrivalDefined ? isNewArrivalBool : undefined
     });
 
     return res.json({ message: 'Watch updated successfully.', watch: serializeWatch(updatedWatch) });
