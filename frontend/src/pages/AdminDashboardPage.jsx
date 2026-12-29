@@ -114,8 +114,7 @@ export default function AdminDashboardPage() {
   const [watchCondition, setWatchCondition] = useState('Brand New');
   const [watchDescription, setWatchDescription] = useState('');
   const [watchImageUrlInput, setWatchImageUrlInput] = useState('');
-  const [watchImageFile, setWatchImageFile] = useState(null);
-  const [watchImagePreview, setWatchImagePreview] = useState('');
+  const [watchImageList, setWatchImageList] = useState([]); // [{ id, url, file, preview }]
   const [savingWatch, setSavingWatch] = useState(false);
   const [watchError, setWatchError] = useState(null);
 
@@ -627,8 +626,7 @@ export default function AdminDashboardPage() {
     setWatchCondition('Brand New');
     setWatchDescription('');
     setWatchImageUrlInput('');
-    setWatchImageFile(null);
-    setWatchImagePreview('');
+    setWatchImageList([]);
     setWatchError(null);
     setShowWatchModal(true);
   };
@@ -652,11 +650,105 @@ export default function AdminDashboardPage() {
     setWatchStock(watch.stock !== undefined ? watch.stock.toString() : '1');
     setWatchCondition(watch.condition || 'Brand New');
     setWatchDescription(watch.description || '');
-    setWatchImageUrlInput(watch.image_url || '');
-    setWatchImagePreview(getImageUrl(watch.image_url));
-    setWatchImageFile(null);
+    const rawImgs = Array.isArray(watch.images) && watch.images.length > 0
+      ? watch.images
+      : (watch.image_url ? [watch.image_url] : []);
+    setWatchImageList(
+      rawImgs
+        .filter((img) => typeof img === 'string' && img.trim())
+        .map((img, idx) => ({
+          id: `existing-${idx}-${Date.now()}-${Math.random()}`,
+          url: img,
+          file: null,
+          preview: getImageUrl(img)
+        }))
+    );
+    setWatchImageUrlInput('');
     setWatchError(null);
     setShowWatchModal(true);
+  };
+
+  const MAX_WATCH_PHOTOS = 10;
+
+  const readFileAsDataUrl = (file) =>
+    new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+
+  const handleAddWatchFiles = async (e) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (selectedFiles.length === 0) return;
+
+    const remainingSlots = MAX_WATCH_PHOTOS - watchImageList.length;
+    if (remainingSlots <= 0) {
+      setWatchError(`A maximum of ${MAX_WATCH_PHOTOS} photos is allowed per watch.`);
+      return;
+    }
+
+    const filesToProcess = selectedFiles.slice(0, remainingSlots);
+    if (selectedFiles.length > remainingSlots) {
+      setWatchError(`Only ${remainingSlots} more photo${remainingSlots === 1 ? '' : 's'} can be added (max ${MAX_WATCH_PHOTOS} per watch).`);
+    } else {
+      setWatchError(null);
+    }
+
+    const processed = await Promise.all(
+      filesToProcess.map(async (rawFile, idx) => {
+        const file = await compressImageFile(rawFile);
+        const preview = await readFileAsDataUrl(file);
+        return {
+          id: `file-${idx}-${Date.now()}-${Math.random()}`,
+          url: '',
+          file,
+          preview
+        };
+      })
+    );
+
+    setWatchImageList((prev) => [...prev, ...processed].slice(0, MAX_WATCH_PHOTOS));
+  };
+
+  const handleAddWatchImageUrl = () => {
+    const trimmed = watchImageUrlInput.trim();
+    if (!trimmed) return;
+    if (watchImageList.length >= MAX_WATCH_PHOTOS) {
+      setWatchError(`A maximum of ${MAX_WATCH_PHOTOS} photos is allowed per watch.`);
+      return;
+    }
+    if (!isAllowedImageInput(trimmed)) {
+      setWatchError('Image URL must start with https:// (or keep an existing uploaded photo).');
+      return;
+    }
+    setWatchError(null);
+    setWatchImageList((prev) => [
+      ...prev,
+      {
+        id: `url-${Date.now()}-${Math.random()}`,
+        url: trimmed,
+        file: null,
+        preview: getImageUrl(trimmed)
+      }
+    ]);
+    setWatchImageUrlInput('');
+  };
+
+  const handleSetMainWatchImage = (index) => {
+    if (index <= 0) return;
+    setWatchImageList((prev) => {
+      const next = [...prev];
+      const [picked] = next.splice(index, 1);
+      if (!picked) return prev;
+      next.unshift(picked);
+      return next;
+    });
+  };
+
+  const handleRemoveWatchImage = (idToRemove) => {
+    setWatchImageList((prev) => prev.filter((img) => img.id !== idToRemove));
   };
 
   const handleWatchNameChange = (e) => {
@@ -702,14 +794,35 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    if (!watchImageFile && !watchImageUrlInput) {
-      setWatchError('Watch image is required (upload a file or provide an image URL).');
+    const pendingUrl = watchImageUrlInput.trim();
+    const finalImageList = [...watchImageList];
+    if (pendingUrl) {
+      if (!isAllowedImageInput(pendingUrl)) {
+        setWatchError('Image URL must start with https:// (or keep an existing uploaded photo).');
+        setSavingWatch(false);
+        return;
+      }
+      if (finalImageList.length >= MAX_WATCH_PHOTOS) {
+        setWatchError(`A maximum of ${MAX_WATCH_PHOTOS} photos is allowed per watch.`);
+        setSavingWatch(false);
+        return;
+      }
+      finalImageList.push({
+        id: `pending-url-${Date.now()}`,
+        url: pendingUrl,
+        file: null,
+        preview: getImageUrl(pendingUrl)
+      });
+    }
+
+    if (finalImageList.length === 0) {
+      setWatchError('At least 1 watch photo is required (upload photo files or add an HTTPS image URL).');
       setSavingWatch(false);
       return;
     }
 
-    if (!watchImageFile && !isAllowedImageInput(watchImageUrlInput)) {
-      setWatchError('Image URL must start with https:// (or keep the existing uploaded photo).');
+    if (finalImageList.length > MAX_WATCH_PHOTOS) {
+      setWatchError(`A maximum of ${MAX_WATCH_PHOTOS} photos is allowed per watch.`);
       setSavingWatch(false);
       return;
     }
@@ -732,11 +845,26 @@ export default function AdminDashboardPage() {
       formData.append('condition', watchCondition);
       formData.append('description', watchDescription);
 
-      if (watchImageFile) {
-        formData.append('image', watchImageFile);
-      } else {
-        formData.append('image_url', getImageUrl(watchImageUrlInput));
+      const existingUrls = [];
+      const orderTokens = [];
+      let fileCounter = 0;
+
+      finalImageList.forEach((img) => {
+        if (img.file) {
+          formData.append('images', img.file);
+          orderTokens.push(`f:${fileCounter}`);
+          fileCounter += 1;
+        } else if (img.url) {
+          orderTokens.push(`u:${existingUrls.length}`);
+          existingUrls.push(img.url);
+        }
+      });
+
+      if (existingUrls.length > 0) {
+        formData.append('images', JSON.stringify(existingUrls));
+        formData.append('image_url', existingUrls[0]);
       }
+      formData.append('image_order', JSON.stringify(orderTokens));
 
       if (editingWatch) {
         await updateWatch(editingWatch.id, formData);
@@ -2885,64 +3013,174 @@ export default function AdminDashboardPage() {
                   marginBottom: '8px'
                 }}
               >
-                <div className="admin-label">Watch Image (Upload file or paste URL) *</div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                  <div className="admin-label" style={{ marginBottom: 0 }}>
+                    Watch Photos ({watchImageList.length} / {MAX_WATCH_PHOTOS}) *
+                  </div>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--adm-muted)' }}>
+                    Upload multiple photos; first photo is the cover
+                  </span>
+                </div>
+
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="admin-btn admin-btn-secondary" style={{ cursor: 'pointer' }}>
+                  <label
+                    className="admin-btn admin-btn-secondary"
+                    style={{
+                      cursor: watchImageList.length >= MAX_WATCH_PHOTOS ? 'not-allowed' : 'pointer',
+                      opacity: watchImageList.length >= MAX_WATCH_PHOTOS ? 0.55 : 1
+                    }}
+                  >
                     <Upload size={16} aria-hidden="true" />
-                    <span>Upload Image File</span>
+                    <span>Upload Photo(s)</span>
                     <input
                       id="watch-image-file"
                       name="watchImageFile"
                       type="file"
+                      multiple
+                      disabled={watchImageList.length >= MAX_WATCH_PHOTOS}
                       accept="image/png, image/jpeg, image/jpg, image/webp"
-                      onChange={async (e) => {
-                        const rawFile = e.target.files[0];
-                        if (rawFile) {
-                          const file = await compressImageFile(rawFile);
-                          setWatchImageFile(file);
-                          setWatchImageUrlInput('');
-                          const reader = new FileReader();
-                          reader.onloadend = () => setWatchImagePreview(reader.result);
-                          reader.readAsDataURL(file);
-                        }
-                      }}
+                      onChange={handleAddWatchFiles}
                       style={{ display: 'none' }}
                     />
                   </label>
 
-                  <input
-                    id="watch-image-url"
-                    name="watchImageUrl"
-                    type="text"
-                    inputMode="url"
-                    aria-label="Direct HTTPS image URL or existing uploaded photo"
-                    placeholder="Or paste HTTPS Image URL..."
-                    value={watchImageUrlInput}
-                    onChange={(e) => {
-                      setWatchImageUrlInput(e.target.value);
-                      if (e.target.value) {
-                        setWatchImageFile(null);
-                        setWatchImagePreview(getImageUrl(e.target.value));
-                      }
-                    }}
-                    className="admin-input"
-                    style={{ flex: 1, minWidth: '200px' }}
-                  />
+                  <div style={{ display: 'flex', gap: '8px', flex: 1, minWidth: '220px' }}>
+                    <input
+                      id="watch-image-url"
+                      name="watchImageUrl"
+                      type="text"
+                      inputMode="url"
+                      aria-label="Add HTTPS image URL"
+                      placeholder="Or paste HTTPS Image URL..."
+                      value={watchImageUrlInput}
+                      onChange={(e) => setWatchImageUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddWatchImageUrl();
+                        }
+                      }}
+                      className="admin-input"
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      onClick={handleAddWatchImageUrl}
+                      disabled={!watchImageUrlInput.trim() || watchImageList.length >= MAX_WATCH_PHOTOS}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      Add URL
+                    </button>
+                  </div>
                 </div>
 
-                {watchImagePreview && (
-                  <div style={{ marginTop: '14px', textAlign: 'center' }}>
-                    <img
-                      src={watchImagePreview}
-                      alt="Watch preview"
-                      style={{
-                        width: '140px',
-                        height: '140px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--adm-border)',
-                        objectFit: 'cover'
-                      }}
-                    />
+                {watchImageList.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: '14px',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+                      gap: '12px'
+                    }}
+                  >
+                    {watchImageList.map((img, idx) => (
+                      <div
+                        key={img.id}
+                        style={{
+                          position: 'relative',
+                          borderRadius: '10px',
+                          overflow: 'hidden',
+                          border: idx === 0 ? '2px solid var(--maroon-primary)' : '1px solid var(--adm-border)',
+                          background: '#FFFFFF'
+                        }}
+                      >
+                        <img
+                          src={img.preview}
+                          alt={`Watch photo ${idx + 1}`}
+                          style={{
+                            width: '100%',
+                            height: '104px',
+                            display: 'block',
+                            objectFit: 'cover',
+                            background: '#140607'
+                          }}
+                          onError={(e) => {
+                            e.currentTarget.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?q=80&w=1000';
+                          }}
+                        />
+
+                        {idx === 0 && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: '6px',
+                              left: '6px',
+                              background: 'var(--maroon-primary)',
+                              color: '#FFFFFF',
+                              fontSize: '0.62rem',
+                              fontWeight: 800,
+                              letterSpacing: '0.5px',
+                              padding: '2px 6px',
+                              borderRadius: '5px'
+                            }}
+                          >
+                            MAIN
+                          </span>
+                        )}
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '5px 7px',
+                            gap: '4px',
+                            borderTop: '1px solid var(--adm-row-border)'
+                          }}
+                        >
+                          {idx === 0 ? (
+                            <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-muted)' }}>
+                              Cover
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleSetMainWatchImage(idx)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                color: 'var(--maroon-primary)',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Set Main
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWatchImage(img.id)}
+                            aria-label={`Remove photo ${idx + 1}`}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: '2px',
+                              color: 'var(--adm-danger)',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

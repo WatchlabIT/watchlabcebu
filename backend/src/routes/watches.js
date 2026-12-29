@@ -70,6 +70,35 @@ function parseImageArrayInput(rawImages, rawSingleUrl) {
     .map((entry) => entry.trim());
 }
 
+function applyImageOrder(urlImages, fileImages, rawOrder) {
+  const combined = [...urlImages, ...fileImages];
+  if (typeof rawOrder !== 'string' || !rawOrder.trim()) return combined;
+  try {
+    const tokens = JSON.parse(rawOrder);
+    if (!Array.isArray(tokens) || tokens.length !== combined.length) return combined;
+    const seen = new Set();
+    const ordered = [];
+    for (const token of tokens) {
+      if (typeof token !== 'string' || seen.has(token)) return combined;
+      seen.add(token);
+      if (token.startsWith('u:')) {
+        const idx = Number(token.slice(2));
+        if (!Number.isInteger(idx) || idx < 0 || idx >= urlImages.length) return combined;
+        ordered.push(urlImages[idx]);
+      } else if (token.startsWith('f:')) {
+        const idx = Number(token.slice(2));
+        if (!Number.isInteger(idx) || idx < 0 || idx >= fileImages.length) return combined;
+        ordered.push(fileImages[idx]);
+      } else {
+        return combined;
+      }
+    }
+    return ordered;
+  } catch {
+    return combined;
+  }
+}
+
 // GET /api/watches - Public watch catalog listing with brand, condition, and search filters
 router.get('/watches', async (req, res) => {
   try {
@@ -266,23 +295,26 @@ router.post('/watches', requireAdminAuth, csrfOriginCheck, upload.any(), async (
       return res.status(400).json({ error: 'Invalid images format.' });
     }
 
-    const images = [];
+    const urlImages = [];
     for (const url of rawImages) {
       if (!isSafeImageUrl(url)) {
         return res.status(400).json({ error: 'Invalid image URL. Only HTTPS URLs, /uploads paths, or JPG/PNG/WebP data URLs are allowed.' });
       }
-      images.push(url);
+      urlImages.push(url);
     }
 
+    const fileImages = [];
     if (Array.isArray(req.files) && req.files.length > 0) {
       for (const file of req.files) {
         const dataUrl = encodeVerifiedImage(file);
         if (!dataUrl) {
           return res.status(400).json({ error: 'Uploaded file content does not match a valid JPG, PNG, or WebP image.' });
         }
-        images.push(dataUrl);
+        fileImages.push(dataUrl);
       }
     }
+
+    const images = applyImageOrder(urlImages, fileImages, req.body?.image_order);
 
     if (images.length === 0) {
       return res.status(400).json({ error: 'Watch image is required (upload file or provide HTTPS image URL).' });
@@ -357,34 +389,38 @@ router.put('/watches/:id', requireAdminAuth, csrfOriginCheck, upload.any(), asyn
     if (!genderRes.ok) return res.status(400).json({ error: 'Invalid Gender.' });
     if (!descRes.ok) return res.status(400).json({ error: 'Invalid Description.' });
 
-    let images = undefined;
+    let urlImages = undefined;
     const hasImagesField = req.body?.images !== undefined || req.body?.image_url !== undefined;
     if (hasImagesField) {
       const rawImages = parseImageArrayInput(req.body?.images, req.body?.image_url);
       if (rawImages === null) {
         return res.status(400).json({ error: 'Invalid images format.' });
       }
-      images = [];
+      urlImages = [];
       const resolvedUrls = resolveWatchImageRefs(rawImages, existingWatch);
       for (const url of resolvedUrls) {
         // Keep unchanged existing URLs intact for backward compatibility; validate any new URL
         if (!existingUrlSet.has(url) && !isSafeImageUrl(url)) {
           return res.status(400).json({ error: 'Invalid image URL. Only HTTPS URLs, /uploads paths, or JPG/PNG/WebP data URLs are allowed.' });
         }
-        images.push(url);
+        urlImages.push(url);
       }
     }
 
+    const fileImages = [];
     if (Array.isArray(req.files) && req.files.length > 0) {
-      if (!images) images = [];
       for (const file of req.files) {
         const dataUrl = encodeVerifiedImage(file);
         if (!dataUrl) {
           return res.status(400).json({ error: 'Uploaded file content does not match a valid JPG, PNG, or WebP image.' });
         }
-        images.push(dataUrl);
+        fileImages.push(dataUrl);
       }
     }
+
+    const images = (urlImages !== undefined || fileImages.length > 0)
+      ? applyImageOrder(urlImages || [], fileImages, req.body?.image_order)
+      : undefined;
 
     if (images && images.length > MAX_UPLOAD_FILES) {
       return res.status(400).json({ error: `A maximum of ${MAX_UPLOAD_FILES} images is allowed per watch.` });
