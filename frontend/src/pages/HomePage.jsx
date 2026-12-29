@@ -364,6 +364,7 @@ export default function HomePage() {
                       {currentHero ? (
                         <Link
                           to={`/watch/${currentHero.id}`}
+                          className="hero-featured-photo-wrap"
                           aria-label={`View details for ${currentHero.brand ? `${currentHero.brand} ` : ''}${currentHero.name}`}
                           style={{
                             position: 'absolute',
@@ -910,12 +911,57 @@ export default function HomePage() {
         .hero-featured-full {
           height: 400px;
           width: 100%;
+          transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                      box-shadow 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                      border-color 0.45s ease;
+          will-change: transform;
         }
 
+        .hero-featured-photo-wrap {
+          transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+                      filter 0.45s ease;
+          will-change: transform;
+        }
+
+        .hero-featured-full:hover {
+          transform: translateY(-5px);
+          border-color: rgba(255, 255, 255, 0.42) !important;
+          box-shadow: 0 30px 72px rgba(0, 0, 0, 0.5), 0 0 28px rgba(153, 27, 27, 0.35) !important;
+        }
+
+        .hero-featured-full:hover .hero-featured-photo-wrap {
+          transform: scale(1.05);
+          filter: brightness(1.04);
+        }
+
+        .hero-view-details-link svg {
+          transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .hero-featured-full:hover .hero-view-details-link,
         .hero-view-details-link:hover {
           color: #FFFFFF !important;
           text-decoration: underline !important;
           text-underline-offset: 4px;
+        }
+
+        .hero-featured-full:hover .hero-view-details-link svg,
+        .hero-view-details-link:hover svg {
+          transform: translateX(4px);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .hero-featured-full,
+          .hero-featured-photo-wrap,
+          .hero-view-details-link svg {
+            transition: none !important;
+          }
+          .hero-featured-full:hover,
+          .hero-featured-full:hover .hero-featured-photo-wrap,
+          .hero-featured-full:hover .hero-view-details-link svg,
+          .hero-view-details-link:hover svg {
+            transform: none !important;
+          }
         }
 
         @media (max-width: 480px) {
