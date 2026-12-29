@@ -362,22 +362,33 @@ export default function HomePage() {
                       )}
 
                       {currentHero ? (
-                        <ProtectedImage
-                          key={`hero-img-${currentHero.id || heroIndex}-${heroIndex}`}
-                          src={getImageUrl(currentHero.image_url)}
-                          alt={currentHero.name}
-                          className={slideDirection === 'next' ? 'hero-animate-next' : 'hero-animate-prev'}
+                        <Link
+                          to={`/watch/${currentHero.id}`}
+                          aria-label={`View details for ${currentHero.brand ? `${currentHero.brand} ` : ''}${currentHero.name}`}
                           style={{
                             position: 'absolute',
                             inset: 0,
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                            objectPosition: 'center',
                             display: 'block',
-                            zIndex: 2
+                            zIndex: 2,
+                            cursor: 'pointer'
                           }}
-                        />
+                        >
+                          <ProtectedImage
+                            key={`hero-img-${currentHero.id || heroIndex}-${heroIndex}`}
+                            src={getImageUrl(currentHero.image_url)}
+                            alt={currentHero.name}
+                            className={slideDirection === 'next' ? 'hero-animate-next' : 'hero-animate-prev'}
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover',
+                              objectPosition: 'center',
+                              display: 'block'
+                            }}
+                          />
+                        </Link>
                       ) : (
                         <div style={{
                           position: 'absolute',
@@ -563,16 +574,21 @@ export default function HomePage() {
 
                             <Link
                               to={`/watch/${currentHero.id}`}
-                              className="btn hero-view-details-btn"
+                              className="hero-view-details-link"
                               style={{
-                                background: '#FFFFFF',
-                                color: 'var(--maroon-primary)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                color: 'rgba(255, 255, 255, 0.92)',
                                 fontSize: '0.86rem',
-                                padding: '10px 20px',
-                                borderRadius: '24px',
+                                fontWeight: 600,
+                                letterSpacing: '0.01em',
+                                textDecoration: 'none',
                                 flexShrink: 0,
                                 whiteSpace: 'nowrap',
-                                boxShadow: '0 6px 20px rgba(0, 0, 0, 0.3)'
+                                paddingBottom: '2px',
+                                textShadow: '0 2px 8px rgba(0, 0, 0, 0.55)',
+                                transition: 'color 0.2s ease, opacity 0.2s ease'
                               }}
                             >
                               View Details <ArrowRight size={14} />
@@ -896,11 +912,16 @@ export default function HomePage() {
           width: 100%;
         }
 
+        .hero-view-details-link:hover {
+          color: #FFFFFF !important;
+          text-decoration: underline !important;
+          text-underline-offset: 4px;
+        }
+
         @media (max-width: 480px) {
-          .hero-view-details-btn {
+          .hero-view-details-link {
             font-size: 0.78rem !important;
-            padding: 8px 14px !important;
-            gap: 5px !important;
+            gap: 4px !important;
           }
         }
 
