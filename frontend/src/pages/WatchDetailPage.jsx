@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, AlertCircle } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, AlertCircle, Share2, Check } from 'lucide-react';
 import { fetchWatchById, fetchAboutSettings } from '../utils/api';
 import { formatPrice, getWhatsAppUrl, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
+import { shareWatch } from '../utils/share';
 import ProtectedImage from '../components/ProtectedImage';
 import MessengerIcon from '../components/MessengerIcon';
 import WhatsAppIcon from '../components/WhatsAppIcon';
@@ -15,6 +16,36 @@ export default function WatchDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
+  const [shareState, setShareState] = useState('idle'); // 'idle' | 'copied' | 'shared'
+  const shareTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+      document.title = 'Watch Lab Cebu';
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!watch) return;
+    const brand = String(watch.brand || '').trim();
+    const name = String(watch.name || '').trim();
+    const fullName = brand && !name.toLowerCase().startsWith(brand.toLowerCase()) ? `${brand} ${name}` : name;
+    document.title = fullName ? `${fullName} | Watch Lab Cebu` : 'Watch Lab Cebu';
+  }, [watch]);
+
+  const handleShare = async () => {
+    if (!watch) return;
+    const result = await shareWatch(watch);
+    if (result === 'copied' || result === 'shared') {
+      setShareState(result);
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = setTimeout(() => {
+        setShareState('idle');
+        shareTimerRef.current = null;
+      }, 2200);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -259,45 +290,74 @@ export default function WatchDetailPage() {
               </div>
             </div>
 
-            {/* Contact Inquiry Buttons (strictly from admin-configured contact channels) */}
-            {(messengerUrl || whatsappUrl) && (
-              <div style={{ marginBottom: '32px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {messengerUrl && (
-                  <a
-                    href={messengerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn"
-                    style={{
-                      width: '100%',
-                      padding: '16px 24px',
-                      fontSize: '1.1rem',
-                      borderRadius: '30px',
-                      background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
-                      color: '#FFFFFF'
-                    }}
-                  >
-                    <MessengerIcon size={22} /> Chat About This Watch on Messenger
-                  </a>
+            {/* Contact Inquiry & Share Buttons */}
+            <div style={{ marginBottom: '32px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {messengerUrl && (
+                <a
+                  href={messengerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                  style={{
+                    width: '100%',
+                    padding: '16px 24px',
+                    fontSize: '1.1rem',
+                    borderRadius: '30px',
+                    background: 'linear-gradient(135deg, #0084FF 0%, #00C6FF 100%)',
+                    color: '#FFFFFF'
+                  }}
+                >
+                  <MessengerIcon size={22} /> Chat About This Watch on Messenger
+                </a>
+              )}
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-whatsapp"
+                  style={{
+                    width: '100%',
+                    padding: '14px 24px',
+                    fontSize: '1rem',
+                    borderRadius: '30px'
+                  }}
+                >
+                  <WhatsAppIcon size={21} /> Inquire via WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={handleShare}
+                className="btn"
+                style={{
+                  width: '100%',
+                  padding: '13px 24px',
+                  fontSize: '0.96rem',
+                  borderRadius: '30px',
+                  background: shareState === 'copied' || shareState === 'shared' ? '#ECFDF5' : '#FFFFFF',
+                  color: shareState === 'copied' || shareState === 'shared' ? '#065F46' : 'var(--maroon-primary)',
+                  border: shareState === 'copied' || shareState === 'shared'
+                    ? '1px solid rgba(5, 150, 105, 0.45)'
+                    : '1px solid rgba(127, 29, 29, 0.35)',
+                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)'
+                }}
+              >
+                {shareState === 'copied' ? (
+                  <>
+                    <Check size={19} /> Link Copied!
+                  </>
+                ) : shareState === 'shared' ? (
+                  <>
+                    <Check size={19} /> Shared!
+                  </>
+                ) : (
+                  <>
+                    <Share2 size={19} /> Share This Watch
+                  </>
                 )}
-                {whatsappUrl && (
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-whatsapp"
-                    style={{
-                      width: '100%',
-                      padding: '14px 24px',
-                      fontSize: '1rem',
-                      borderRadius: '30px'
-                    }}
-                  >
-                    <WhatsAppIcon size={21} /> Inquire via WhatsApp
-                  </a>
-                )}
-              </div>
-            )}
+              </button>
+            </div>
 
             {/* Specs & Description */}
             <div style={{ borderTop: '1px solid var(--border-glass)', paddingTop: '24px' }}>

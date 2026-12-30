@@ -1,6 +1,17 @@
 {
   "rewrites": [
     {
+      "source": "/watch/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Ff]acebookexternalhit|[Ff]acebot|meta-externalagent|meta-externalfetcher|[Tt]witterbot|[Ww]hats[Aa]pp|[Tt]elegram[Bb]ot|[Dd]iscordbot|[Ss]lackbot|[Ll]inked[Ii]n[Bb]ot|[Pp]interest|[Vv]iber|[Aa]pplebot|iMessage|[Gg]ooglebot|[Bb]ingbot|[Dd]uck[Dd]uck[Bb]ot|[Ee]mbedly|[Ii]framely|[Ss]kype[Uu]ri[Pp]review|Line/|[Kk]akao[Tt]alk|[Mm]icro[Mm]essenger|Signal).*"
+        }
+      ],
+      "destination": "https://watchlabcebu-production.up.railway.app/api/share/watch/:id"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "https://watchlabcebu-production.up.railway.app/api/$1"
     },

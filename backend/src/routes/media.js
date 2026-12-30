@@ -19,6 +19,7 @@ function sendMediaResponse(res, rawSrc) {
     res.setHeader('Content-Length', String(parsed.buffer.length));
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
     return res.send(parsed.buffer);
   }

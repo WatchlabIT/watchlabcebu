@@ -683,6 +683,17 @@ img, .protected-image {
     padding-top: 100% !important;
   }
 
+  .watch-grid-container .watch-card-share-btn {
+    display: none !important;
+  }
+
+  .watch-card-list .watch-card-share-btn {
+    top: 6px !important;
+    right: 6px !important;
+    width: 28px !important;
+    height: 28px !important;
+  }
+
   .watch-grid-container .watch-card-body {
     padding: 7px 6px 8px !important;
     gap: 5px !important;

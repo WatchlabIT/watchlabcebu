@@ -1,16 +1,39 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye } from 'lucide-react';
+import { Eye, Share2, Check } from 'lucide-react';
 import { formatPrice, getImageUrl, getMessengerUrl, getSaleInfo } from '../utils/format';
+import { shareWatch } from '../utils/share';
 import ProtectedImage from './ProtectedImage';
 import MessengerIcon from './MessengerIcon';
 
 export default function WatchCard({ watch, viewMode, about = null }) {
   const navigate = useNavigate();
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef(null);
   const isAvailable = watch.stock > 0;
   const isList = viewMode === 'list';
   const sale = getSaleInfo(watch);
   const messengerUrl = getMessengerUrl(watch.name, watch.price, about);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleShareClick = async (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const result = await shareWatch(watch);
+    if (result === 'copied' || result === 'shared') {
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  };
 
   const openWatch = () => navigate(`/watch/${watch.id}`);
 
@@ -63,6 +86,35 @@ export default function WatchCard({ watch, viewMode, about = null }) {
             display: 'block'
           }}
         />
+        <button
+          type="button"
+          className="watch-card-share-btn"
+          aria-label={copied ? `Link copied for ${watch.brand} ${watch.name}` : `Share ${watch.brand} ${watch.name}`}
+          title={copied ? 'Link copied!' : 'Share watch link'}
+          onClick={handleShareClick}
+          style={{
+            position: 'absolute',
+            top: '10px',
+            right: '10px',
+            width: '34px',
+            height: '34px',
+            borderRadius: '50%',
+            border: '1px solid rgba(255, 255, 255, 0.55)',
+            background: copied ? 'rgba(6, 95, 70, 0.92)' : 'rgba(255, 255, 255, 0.88)',
+            color: copied ? '#FFFFFF' : 'var(--maroon-primary)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            zIndex: 6,
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.16)',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          {copied ? <Check size={15} /> : <Share2 size={15} />}
+        </button>
       </div>
 
       {/* Card Content Body - Generous Breathing Space */}
