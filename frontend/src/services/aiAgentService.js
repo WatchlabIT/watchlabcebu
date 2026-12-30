@@ -257,6 +257,7 @@ export async function sendAiAgentMessage({ userMessage, history, watches = [], b
     if (backendRes.ok && data.reply) {
       return { reply: data.reply, hasApiKey: true, provider: 'groq' };
     }
+    console.warn(`Backend AI route returned HTTP ${backendRes.status}:`, data.error || 'No reply');
   } catch (backendErr) {
     console.warn('Backend AI route unavailable, using local catalog search:', backendErr);
   }

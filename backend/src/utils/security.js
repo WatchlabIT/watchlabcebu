@@ -142,22 +142,42 @@ function normalizeOrigin(raw) {
   }
 }
 
+function addOriginWithWwwSibling(originSet, raw) {
+  const normalized = normalizeOrigin(raw);
+  if (!normalized) return;
+  originSet.add(normalized);
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== 'https:' || parsed.port) return;
+    const host = parsed.hostname.toLowerCase();
+    if (host.startsWith('www.') && host.slice(4).includes('.')) {
+      originSet.add(`https://${host.slice(4)}`);
+    } else if (!host.startsWith('www.') && host.split('.').length === 2 && !host.endsWith('.localhost')) {
+      originSet.add(`https://www.${host}`);
+    }
+  } catch {
+    // Ignore malformed origin
+  }
+}
+
 function getAllowedOrigins() {
-  const configured = (process.env.ALLOWED_ORIGINS || '')
-    .split(',')
-    .map(normalizeOrigin)
-    .filter(Boolean);
+  const allowed = new Set();
+  for (const entry of (process.env.ALLOWED_ORIGINS || '').split(',')) {
+    addOriginWithWwwSibling(allowed, entry);
+  }
 
   if (process.env.NODE_ENV !== 'production') {
-    configured.push(
+    for (const devOrigin of [
       'http://localhost:3000',
       'http://127.0.0.1:3000',
       'http://localhost:5173',
       'http://127.0.0.1:5173'
-    );
+    ]) {
+      allowed.add(devOrigin);
+    }
   }
 
-  return new Set(configured);
+  return allowed;
 }
 
 function isOriginAllowed(originHeader, req) {
