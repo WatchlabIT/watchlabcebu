@@ -61,7 +61,9 @@ function AppLayout() {
     cleanPath === '/watchlab-portal-bea-cebu-access-x99';
 
   const [siteSettings, setSiteSettings] = useState(null);
+  const [siteLoaded, setSiteLoaded] = useState(false);
   const [aboutSettings, setAboutSettings] = useState(null);
+  const [launchUnlocked, setLaunchUnlocked] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +78,8 @@ function AppLayout() {
         if (aboutRes && aboutRes.about) setAboutSettings(aboutRes.about);
       } catch {
         // Ignore transient site-settings fetch failures
+      } finally {
+        if (active) setSiteLoaded(true);
       }
     }
     loadSiteControls();
@@ -84,14 +88,66 @@ function AppLayout() {
 
   const maintenanceActive = Boolean(siteSettings?.maintenance?.enabled);
   const showMaintenancePage = !hidePublicChrome && maintenanceActive && !isAuthenticated;
+
+  const launchConfig = siteSettings?.launch;
+  const launchTargetMs = Date.parse(launchConfig?.launch_at || '2027-01-03T00:00:00+08:00');
+  const serverNowMs = siteSettings?.server_time ? Date.parse(siteSettings.server_time) : Date.now();
+  const isBeforeLaunch = Number.isFinite(launchTargetMs) && Number.isFinite(serverNowMs) && serverNowMs < launchTargetMs;
+  const strictLaunchLocked =
+    !hidePublicChrome &&
+    !showMaintenancePage &&
+    !isAuthenticated &&
+    Boolean(launchConfig?.enabled) &&
+    (launchConfig?.mode || 'strict_lock') === 'strict_lock' &&
+    isBeforeLaunch &&
+    !launchUnlocked;
+
   const showLaunchExperience =
     !hidePublicChrome &&
     !showMaintenancePage &&
     !isAuthenticated &&
-    Boolean(siteSettings?.launch?.enabled);
+    Boolean(launchConfig?.enabled);
+
+  // Wait briefly on public pages before first site-settings response so storefront never flashes before the launch lock
+  if (!hidePublicChrome && !isAuthenticated && !siteLoaded) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: 'radial-gradient(circle at 50% 34%, #6D1216 0%, #3B0709 50%, #160203 100%)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}
+      >
+        <div
+          className="spin"
+          aria-label="Loading"
+          style={{
+            width: '36px',
+            height: '36px',
+            borderRadius: '50%',
+            border: '2px solid rgba(245, 208, 138, 0.25)',
+            borderTopColor: '#FDE68A'
+          }}
+        />
+      </div>
+    );
+  }
 
   if (showMaintenancePage) {
     return <MaintenanceScreen maintenance={siteSettings.maintenance} about={aboutSettings} />;
+  }
+
+  // Hard lock: do not mount the storefront DOM underneath during strict pre-launch countdown
+  if (strictLaunchLocked) {
+    return (
+      <LaunchExperience
+        launch={launchConfig}
+        serverTime={siteSettings.server_time}
+        onUnlock={() => setLaunchUnlocked(true)}
+      />
+    );
   }
 
   return (
@@ -99,11 +155,12 @@ function AppLayout() {
       <ScrollToTop />
       {showLaunchExperience && (
         <LaunchExperience
-          launch={siteSettings.launch}
+          launch={launchConfig}
           serverTime={siteSettings.server_time}
+          onUnlock={() => setLaunchUnlocked(true)}
         />
       )}
-      {!hidePublicChrome && maintenanceActive && isAuthenticated && (
+      {!hidePublicChrome && isAuthenticated && (maintenanceActive || (launchConfig?.enabled && (launchConfig?.mode || 'strict_lock') === 'strict_lock' && isBeforeLaunch)) && (
         <div
           style={{
             background: '#FEF3C7',
@@ -115,7 +172,9 @@ function AppLayout() {
             padding: '7px 16px'
           }}
         >
-          Maintenance mode is ON — only signed-in admins can browse the site right now.{' '}
+          {maintenanceActive
+            ? 'Maintenance mode is ON — only signed-in admins can browse the site right now. '
+            : 'Pre-launch lock is ON — visitors see the countdown until launch. '}
           <Link to="/admin/dashboard" style={{ color: '#92400E', textDecoration: 'underline' }}>
             Manage in Admin
           </Link>

@@ -54,7 +54,7 @@ const DEFAULT_SITE_FORMS = {
   },
   launch: {
     enabled: true,
-    mode: 'countdown_with_preview',
+    mode: 'strict_lock',
     launch_at: '2027-01-03T00:00:00+08:00',
     headline: 'Opening January 3, 2027',
     subtitle: 'Our curated showroom is almost here. Authentic timepieces, selected for everyday wear in Cebu.',
@@ -4097,8 +4097,8 @@ export default function AdminDashboardPage() {
                     onChange={(e) => setLaunchForm((prev) => ({ ...prev, mode: e.target.value }))}
                     className="admin-select"
                   >
-                    <option value="countdown_with_preview">Countdown + Enter Showroom button</option>
                     <option value="strict_lock">Strict Countdown Lock until launch</option>
+                    <option value="countdown_with_preview">Countdown + Enter Showroom button</option>
                     <option value="reveal_only">Opening Reveal Animation Only</option>
                   </select>
                 </div>

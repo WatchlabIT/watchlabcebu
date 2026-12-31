@@ -438,7 +438,7 @@ router.put('/settings/launch', requireAdminAuth, csrfOriginCheck, (req, res) => 
   try {
     const enabled = req.body?.enabled === true;
     const allowedModes = new Set(['countdown_with_preview', 'strict_lock', 'reveal_only']);
-    const mode = allowedModes.has(req.body?.mode) ? req.body.mode : 'countdown_with_preview';
+    const mode = allowedModes.has(req.body?.mode) ? req.body.mode : 'strict_lock';
     const launchAtRes = parseOptionalIsoDate(req.body?.launch_at);
     const headlineRes = parseBoundedString(req.body?.headline, { maxLen: 100 });
     const subtitleRes = parseBoundedString(req.body?.subtitle, { maxLen: 300 });

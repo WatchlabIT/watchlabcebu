@@ -67,7 +67,7 @@ const DEFAULT_SITE_SETTINGS = {
   },
   launch: {
     enabled: true,
-    mode: 'countdown_with_preview', // 'countdown_with_preview' | 'strict_lock' | 'reveal_only'
+    mode: 'strict_lock', // 'strict_lock' | 'countdown_with_preview' | 'reveal_only'
     launch_at: '2027-01-03T00:00:00+08:00',
     headline: 'Opening January 3, 2027',
     subtitle: 'Our curated showroom is almost here. Authentic timepieces, selected for everyday wear in Cebu.',

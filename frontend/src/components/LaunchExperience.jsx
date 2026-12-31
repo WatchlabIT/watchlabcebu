@@ -23,10 +23,11 @@ export default function LaunchExperience({
   launch,
   serverTime,
   forcePreview = false,
-  onPreviewDone
+  onPreviewDone,
+  onUnlock
 }) {
   const enabled = forcePreview || Boolean(launch?.enabled);
-  const mode = forcePreview ? 'countdown_with_preview' : (launch?.mode || 'countdown_with_preview');
+  const mode = forcePreview ? 'countdown_with_preview' : (launch?.mode || 'strict_lock');
   const launchMs = useMemo(() => {
     const parsed = Date.parse(launch?.launch_at || DEFAULT_LAUNCH_ISO);
     return Number.isFinite(parsed) ? parsed : Date.parse(DEFAULT_LAUNCH_ISO);
@@ -133,11 +134,12 @@ export default function LaunchExperience({
       }
       setPhase('hidden');
       if (onPreviewDone) onPreviewDone();
+      if (onUnlock) onUnlock();
     }, 2600);
     return () => {
       if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
     };
-  }, [phase, forcePreview, sessionKey, onPreviewDone]);
+  }, [phase, forcePreview, sessionKey, onPreviewDone, onUnlock]);
 
   const handleEnterPreview = () => {
     if (phase === 'revealing') return;
