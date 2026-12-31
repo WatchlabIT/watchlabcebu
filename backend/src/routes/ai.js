@@ -1,7 +1,12 @@
 const express = require('express');
 const dbOps = require('../db');
 const { getClientIp, verifyTurnstileToken } = require('../utils/security');
-const { computeBulkDiscountForWatch, isBulkDiscountActive } = require('../utils/media');
+const {
+  computeBulkDiscountForWatch,
+  getBulkDiscountSets,
+  isSingleBulkDiscountSetActive,
+  isBulkDiscountActive
+} = require('../utils/media');
 
 const router = express.Router();
 
@@ -63,7 +68,22 @@ function buildServerSystemInstruction(watches = [], brands = [], about = {}, tra
   const totalInStockUnits = watches.reduce((sum, w) => sum + (Number(w?.stock) > 0 ? Number(w.stock) : 0), 0);
   const soldOutListings = watches.filter((w) => !(Number(w?.stock) > 0)).length;
   const bulkDiscount = siteSettings?.bulk_discount || null;
+  const activeBulkSets = getBulkDiscountSets(bulkDiscount).filter((s) => isSingleBulkDiscountSetActive(s));
   const bulkActive = isBulkDiscountActive(bulkDiscount);
+  const activePromoSummary = activeBulkSets
+    .map((s) => {
+      const label = sanitizePromptField(s.label, 32) || 'SALE';
+      const valText = s.discount_type === 'fixed' ? `${formatPhp(s.discount_value)} off` : `${s.discount_value}% off`;
+      const scopeText = s.scope === 'brand' && s.brand
+        ? `on ${sanitizePromptField(s.brand, 60)}`
+        : s.scope === 'condition' && s.condition
+          ? `on ${sanitizePromptField(s.condition, 40)}`
+          : s.scope === 'selected'
+            ? 'on selected watches'
+            : 'storewide';
+      return `${label} (${valText} ${scopeText})`;
+    })
+    .join('; ');
   const onSaleCount = watches.filter((w) => {
     const bulk = computeBulkDiscountForWatch(w, bulkDiscount);
     return Boolean(bulk || (w?.is_on_sale && Number(w?.original_price) > Number(w?.price)));
@@ -167,7 +187,7 @@ STORE DETAILS:
 - Highlights: ${highlights.length > 0 ? highlights.join(' | ') : 'Not specified'}
 - Location: ${locationText || 'Not specified'}
 - Delivery & Shipping Options: ${deliveryOptions.length > 0 ? deliveryOptions.join(' | ') : 'Not specified'}
-- Meetup / Schedule Note: ${scheduleNote || 'Not specified'}${siteSettings?.announcement?.enabled && siteSettings.announcement.message ? `\n- Current Store Announcement: ${sanitizePromptField(siteSettings.announcement.message, 220)}` : ''}${bulkActive ? `\n- Active Promo: ${sanitizePromptField(bulkDiscount.label, 32) || 'SALE'} (${bulkDiscount.discount_type === 'fixed' ? `${formatPhp(bulkDiscount.discount_value)} off` : `${bulkDiscount.discount_value}% off`})` : ''}
+- Meetup / Schedule Note: ${scheduleNote || 'Not specified'}${siteSettings?.announcement?.enabled && siteSettings.announcement.message ? `\n- Current Store Announcement: ${sanitizePromptField(siteSettings.announcement.message, 220)}` : ''}${bulkActive && activePromoSummary ? `\n- Active Promo${activeBulkSets.length > 1 ? 's' : ''}: ${activePromoSummary}` : ''}
 
 OWNER DETAILS:
 - Owner Name: ${ownerName || 'Not specified (say "the owner")'}

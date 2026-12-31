@@ -98,24 +98,34 @@ function resolveAboutImageRef(url, existingAbout) {
   return url;
 }
 
-function isBulkDiscountActive(bulkDiscount, nowMs = Date.now()) {
-  if (!bulkDiscount || bulkDiscount.enabled !== true) return false;
-  const type = bulkDiscount.discount_type === 'fixed' ? 'fixed' : 'percent';
-  const value = Number(bulkDiscount.discount_value);
+function getBulkDiscountSets(bulkDiscount) {
+  if (!bulkDiscount || typeof bulkDiscount !== 'object') return [];
+  if (Array.isArray(bulkDiscount.sets)) return bulkDiscount.sets;
+  return [bulkDiscount];
+}
+
+function isSingleBulkDiscountSetActive(set, nowMs = Date.now()) {
+  if (!set || set.enabled !== true) return false;
+  const type = set.discount_type === 'fixed' ? 'fixed' : 'percent';
+  const value = Number(set.discount_value);
   if (!Number.isFinite(value) || value <= 0) return false;
   if (type === 'percent' && value > 90) return false;
 
-  if (bulkDiscount.schedule_enabled) {
-    if (bulkDiscount.start_at) {
-      const startMs = Date.parse(bulkDiscount.start_at);
+  if (set.schedule_enabled) {
+    if (set.start_at) {
+      const startMs = Date.parse(set.start_at);
       if (Number.isFinite(startMs) && nowMs < startMs) return false;
     }
-    if (bulkDiscount.end_at) {
-      const endMs = Date.parse(bulkDiscount.end_at);
+    if (set.end_at) {
+      const endMs = Date.parse(set.end_at);
       if (Number.isFinite(endMs) && nowMs > endMs) return false;
     }
   }
   return true;
+}
+
+function isBulkDiscountActive(bulkDiscount, nowMs = Date.now()) {
+  return getBulkDiscountSets(bulkDiscount).some((set) => isSingleBulkDiscountSetActive(set, nowMs));
 }
 
 function doesBulkDiscountMatchWatch(watch, bulkDiscount) {
@@ -139,9 +149,9 @@ function doesBulkDiscountMatchWatch(watch, bulkDiscount) {
   return false;
 }
 
-function computeBulkDiscountForWatch(watch, bulkDiscount, nowMs = Date.now()) {
-  if (!isBulkDiscountActive(bulkDiscount, nowMs)) return null;
-  if (!doesBulkDiscountMatchWatch(watch, bulkDiscount)) return null;
+function computeSingleBulkSetForWatch(watch, set, nowMs = Date.now()) {
+  if (!isSingleBulkDiscountSetActive(set, nowMs)) return null;
+  if (!doesBulkDiscountMatchWatch(watch, set)) return null;
 
   const basePrice = Number(watch?.price || 0);
   const manualOrig = Number(watch?.original_price);
@@ -154,8 +164,8 @@ function computeBulkDiscountForWatch(watch, bulkDiscount, nowMs = Date.now()) {
   const compareOriginal = hasManualSale ? manualOrig : basePrice;
   if (!Number.isFinite(compareOriginal) || compareOriginal <= 0) return null;
 
-  const type = bulkDiscount.discount_type === 'fixed' ? 'fixed' : 'percent';
-  const rawVal = Number(bulkDiscount.discount_value);
+  const type = set.discount_type === 'fixed' ? 'fixed' : 'percent';
+  const rawVal = Number(set.discount_value);
   let candidateSale = compareOriginal;
   if (type === 'percent') {
     candidateSale = Math.max(0, Math.round(compareOriginal * (1 - rawVal / 100)));
@@ -171,7 +181,9 @@ function computeBulkDiscountForWatch(watch, bulkDiscount, nowMs = Date.now()) {
   const discountPercent = Math.max(1, Math.round((savings / compareOriginal) * 100));
   return {
     active: true,
-    label: String(bulkDiscount.label || 'SALE').trim().slice(0, 32) || 'SALE',
+    set_id: set.id ? String(set.id) : null,
+    set_name: set.name ? String(set.name).trim().slice(0, 60) : null,
+    label: String(set.label || 'SALE').trim().slice(0, 32) || 'SALE',
     type,
     value: rawVal,
     original_price: compareOriginal,
@@ -179,6 +191,20 @@ function computeBulkDiscountForWatch(watch, bulkDiscount, nowMs = Date.now()) {
     discount_percent: discountPercent,
     savings
   };
+}
+
+function computeBulkDiscountForWatch(watch, bulkDiscount, nowMs = Date.now()) {
+  const sets = getBulkDiscountSets(bulkDiscount);
+  let best = null;
+  for (const set of sets) {
+    const candidate = computeSingleBulkSetForWatch(watch, set, nowMs);
+    if (!candidate) continue;
+    // If multiple active sets match a watch, pick the lowest price (never double-stack)
+    if (!best || candidate.sale_price < best.sale_price) {
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 function serializeWatchWithBulk(watch, bulkDiscount, nowMs = Date.now()) {
@@ -197,6 +223,8 @@ module.exports = {
   resolveWatchImageRefs,
   resolveTransactionImageRef,
   resolveAboutImageRef,
+  getBulkDiscountSets,
+  isSingleBulkDiscountSetActive,
   isBulkDiscountActive,
   doesBulkDiscountMatchWatch,
   computeBulkDiscountForWatch

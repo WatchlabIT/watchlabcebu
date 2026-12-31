@@ -5,7 +5,7 @@ import {
   RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
   Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon,
   DollarSign, ShoppingBag, ArrowUp, ArrowDown, Tag, Lock, Eye, EyeOff,
-  Wrench, Megaphone, Percent, Clock
+  Wrench, Megaphone, Percent, Clock, LogOut, Copy
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -25,6 +25,24 @@ import WatchLabLogo from '../components/WatchLabLogo';
 import LaunchExperience from '../components/LaunchExperience';
 import { useAuth } from '../context/AuthContext';
 
+const MAX_BULK_DISCOUNT_SETS = 20;
+
+const DEFAULT_BULK_SET = {
+  id: 'set-default',
+  name: 'Default Discount Set',
+  enabled: false,
+  label: 'SALE',
+  discount_type: 'percent',
+  discount_value: 10,
+  scope: 'all',
+  brand: '',
+  condition: '',
+  watch_ids: [],
+  schedule_enabled: false,
+  start_at: '',
+  end_at: ''
+};
+
 const DEFAULT_SITE_FORMS = {
   maintenance: {
     enabled: false,
@@ -40,17 +58,9 @@ const DEFAULT_SITE_FORMS = {
     style: 'maroon'
   },
   bulk_discount: {
-    enabled: false,
-    label: 'SALE',
-    discount_type: 'percent',
-    discount_value: 10,
-    scope: 'all',
-    brand: '',
-    condition: '',
-    watch_ids: [],
-    schedule_enabled: false,
-    start_at: '',
-    end_at: ''
+    ...DEFAULT_BULK_SET,
+    active_set_id: DEFAULT_BULK_SET.id,
+    sets: [{ ...DEFAULT_BULK_SET, watch_ids: [] }]
   },
   launch: {
     enabled: true,
@@ -74,6 +84,61 @@ function fromDateTimeLocalValue(localStr) {
   if (!localStr || !localStr.trim()) return '';
   const d = new Date(localStr);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
+
+function normalizeFrontendBulkSet(raw, idx = 0) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    ...DEFAULT_BULK_SET,
+    ...src,
+    id: String(src.id || `set-${idx + 1}`).trim() || `set-${idx + 1}`,
+    name: String(src.name || `Discount Set ${idx + 1}`).trim() || `Discount Set ${idx + 1}`,
+    label: String(src.label || 'SALE').trim() || 'SALE',
+    discount_type: src.discount_type === 'fixed' ? 'fixed' : 'percent',
+    discount_value: src.discount_value ?? 0,
+    scope: ['all', 'brand', 'condition', 'selected'].includes(src.scope) ? src.scope : 'all',
+    brand: src.brand || '',
+    condition: src.condition || '',
+    watch_ids: Array.isArray(src.watch_ids) ? src.watch_ids.map(String) : [],
+    schedule_enabled: src.schedule_enabled === true,
+    start_at: toDateTimeLocalValue(src.start_at),
+    end_at: toDateTimeLocalValue(src.end_at),
+    enabled: src.enabled === true
+  };
+}
+
+function getBulkSetStatus(set) {
+  if (!set || !set.enabled) return { key: 'off', label: 'Off', tone: 'is-off' };
+  const val = Number(set.discount_value || 0);
+  if (val <= 0) return { key: 'off', label: 'Set value', tone: 'is-off' };
+  if (set.schedule_enabled) {
+    const now = Date.now();
+    const startIso = fromDateTimeLocalValue(set.start_at);
+    const endIso = fromDateTimeLocalValue(set.end_at);
+    if (startIso && now < Date.parse(startIso)) {
+      return { key: 'scheduled', label: 'Scheduled', tone: 'is-warning' };
+    }
+    if (endIso && now > Date.parse(endIso)) {
+      return { key: 'expired', label: 'Expired', tone: 'is-off' };
+    }
+  }
+  return { key: 'active', label: 'Active now', tone: 'is-active' };
+}
+
+function formatBulkSetSummary(set) {
+  if (!set) return '';
+  const val = Number(set.discount_value || 0);
+  const amountText = set.discount_type === 'fixed'
+    ? `${formatPrice(val)} off`
+    : `${val}% off`;
+  const scopeText = set.scope === 'brand'
+    ? (set.brand ? `${set.brand} only` : 'Pick a brand')
+    : set.scope === 'condition'
+      ? (set.condition || 'Pick condition')
+      : set.scope === 'selected'
+        ? `${set.watch_ids?.length || 0} selected`
+        : 'All watches';
+  return `${amountText} · ${scopeText}`;
 }
 
 const DEFAULT_MANAGED_BRANDS = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
@@ -264,11 +329,32 @@ export default function AdminDashboardPage() {
   const [announcementError, setAnnouncementError] = useState(null);
   const [announcementSuccess, setAnnouncementSuccess] = useState(null);
 
-  const [discountForm, setDiscountForm] = useState(DEFAULT_SITE_FORMS.bulk_discount);
+  const [discountSets, setDiscountSets] = useState([{ ...DEFAULT_BULK_SET, watch_ids: [] }]);
+  const [selectedDiscountSetId, setSelectedDiscountSetId] = useState(DEFAULT_BULK_SET.id);
+  const [discountDirty, setDiscountDirty] = useState(false);
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [discountError, setDiscountError] = useState(null);
   const [discountSuccess, setDiscountSuccess] = useState(null);
   const [discountSearch, setDiscountSearch] = useState('');
+
+  const discountForm = useMemo(
+    () => discountSets.find((s) => s.id === selectedDiscountSetId) || discountSets[0] || DEFAULT_BULK_SET,
+    [discountSets, selectedDiscountSetId]
+  );
+
+  const updateSelectedDiscountSet = (updater) => {
+    setDiscountSets((prev) => {
+      const targetId = prev.some((s) => s.id === selectedDiscountSetId)
+        ? selectedDiscountSetId
+        : (prev[0]?.id || DEFAULT_BULK_SET.id);
+      return prev.map((s) => {
+        if (s.id !== targetId) return s;
+        return typeof updater === 'function' ? updater(s) : { ...s, ...updater };
+      });
+    });
+    setDiscountDirty(true);
+    setDiscountSuccess(null);
+  };
 
   const [launchForm, setLaunchForm] = useState(DEFAULT_SITE_FORMS.launch);
   const [savingLaunch, setSavingLaunch] = useState(false);
@@ -357,15 +443,17 @@ export default function AdminDashboardPage() {
           setAnnouncementForm({ ...DEFAULT_SITE_FORMS.announcement, ...siteRes.announcement });
         }
         if (siteRes.bulk_discount) {
-          setDiscountForm({
-            ...DEFAULT_SITE_FORMS.bulk_discount,
-            ...siteRes.bulk_discount,
-            watch_ids: Array.isArray(siteRes.bulk_discount.watch_ids)
-              ? siteRes.bulk_discount.watch_ids.map(String)
-              : [],
-            start_at: toDateTimeLocalValue(siteRes.bulk_discount.start_at),
-            end_at: toDateTimeLocalValue(siteRes.bulk_discount.end_at)
-          });
+          const rawBulk = siteRes.bulk_discount;
+          const rawSets = Array.isArray(rawBulk.sets) && rawBulk.sets.length > 0
+            ? rawBulk.sets
+            : [rawBulk];
+          const normalizedSets = rawSets.map((s, idx) => normalizeFrontendBulkSet(s, idx));
+          setDiscountSets(normalizedSets);
+          const preferredId = rawBulk.active_set_id && normalizedSets.some((s) => s.id === rawBulk.active_set_id)
+            ? rawBulk.active_set_id
+            : normalizedSets[0].id;
+          setSelectedDiscountSetId(preferredId);
+          setDiscountDirty(false);
         }
         if (siteRes.launch) {
           setLaunchForm({
@@ -1489,7 +1577,7 @@ export default function AdminDashboardPage() {
 
   const handleToggleDiscountWatch = (watchId) => {
     const idStr = String(watchId).trim();
-    setDiscountForm((prev) => {
+    updateSelectedDiscountSet((prev) => {
       const exists = prev.watch_ids.includes(idStr);
       return {
         ...prev,
@@ -1500,37 +1588,126 @@ export default function AdminDashboardPage() {
     });
   };
 
+  const handleAddDiscountSet = () => {
+    if (discountSets.length >= MAX_BULK_DISCOUNT_SETS) {
+      setDiscountError(`You can save up to ${MAX_BULK_DISCOUNT_SETS} discount sets.`);
+      return;
+    }
+    const newId = `set-${Date.now().toString(36)}`;
+    const nextNum = discountSets.length + 1;
+    const newSet = {
+      ...DEFAULT_BULK_SET,
+      id: newId,
+      name: `Discount Set ${nextNum}`,
+      enabled: false,
+      label: 'SALE',
+      discount_type: 'percent',
+      discount_value: 10,
+      watch_ids: []
+    };
+    setDiscountSets((prev) => [...prev, newSet]);
+    setSelectedDiscountSetId(newId);
+    setDiscountDirty(true);
+    setDiscountError(null);
+    setDiscountSuccess(null);
+  };
+
+  const handleDuplicateDiscountSet = () => {
+    if (discountSets.length >= MAX_BULK_DISCOUNT_SETS) {
+      setDiscountError(`You can save up to ${MAX_BULK_DISCOUNT_SETS} discount sets.`);
+      return;
+    }
+    const newId = `set-${Date.now().toString(36)}`;
+    const clone = {
+      ...discountForm,
+      id: newId,
+      name: `${discountForm.name} (Copy)`.slice(0, 60),
+      enabled: false,
+      watch_ids: [...(discountForm.watch_ids || [])]
+    };
+    setDiscountSets((prev) => [...prev, clone]);
+    setSelectedDiscountSetId(newId);
+    setDiscountDirty(true);
+    setDiscountError(null);
+    setDiscountSuccess(null);
+  };
+
+  const handleDeleteDiscountSet = (targetId) => {
+    if (discountSets.length <= 1) return;
+    const remaining = discountSets.filter((s) => s.id !== targetId);
+    setDiscountSets(remaining);
+    if (selectedDiscountSetId === targetId) {
+      setSelectedDiscountSetId(remaining[0].id);
+    }
+    setDiscountDirty(true);
+    setDiscountError(null);
+    setDiscountSuccess(null);
+  };
+
+  const handleToggleDiscountSetEnabled = (targetId) => {
+    setDiscountSets((prev) => prev.map((s) => (
+      s.id === targetId ? { ...s, enabled: !s.enabled } : s
+    )));
+    setDiscountDirty(true);
+    setDiscountError(null);
+    setDiscountSuccess(null);
+  };
+
+  const handleUseOnlyDiscountSet = (targetId) => {
+    setDiscountSets((prev) => prev.map((s) => ({
+      ...s,
+      enabled: s.id === targetId
+    })));
+    setSelectedDiscountSetId(targetId);
+    setDiscountDirty(true);
+    setDiscountError(null);
+    setDiscountSuccess(null);
+  };
+
   const handleSaveBulkDiscount = async (e) => {
     e.preventDefault();
     setSavingDiscount(true);
     setDiscountError(null);
     setDiscountSuccess(null);
     try {
-      const payload = {
-        enabled: discountForm.enabled,
-        label: discountForm.label,
-        discount_type: discountForm.discount_type,
-        discount_value: Number(discountForm.discount_value || 0),
-        scope: discountForm.scope,
-        brand: discountForm.scope === 'brand' ? discountForm.brand : '',
-        condition: discountForm.scope === 'condition' ? discountForm.condition : '',
-        watch_ids: discountForm.scope === 'selected' ? discountForm.watch_ids : [],
-        schedule_enabled: discountForm.schedule_enabled,
-        start_at: discountForm.schedule_enabled ? fromDateTimeLocalValue(discountForm.start_at) : '',
-        end_at: discountForm.schedule_enabled ? fromDateTimeLocalValue(discountForm.end_at) : ''
-      };
-      const res = await updateBulkDiscountSettings(payload);
+      const payloadSets = discountSets.map((s) => ({
+        id: s.id,
+        name: s.name,
+        enabled: s.enabled === true,
+        label: s.label,
+        discount_type: s.discount_type,
+        discount_value: Number(s.discount_value || 0),
+        scope: s.scope,
+        brand: s.scope === 'brand' ? s.brand : '',
+        condition: s.scope === 'condition' ? s.condition : '',
+        watch_ids: s.scope === 'selected' ? s.watch_ids : [],
+        schedule_enabled: s.schedule_enabled === true,
+        start_at: s.schedule_enabled ? fromDateTimeLocalValue(s.start_at) : '',
+        end_at: s.schedule_enabled ? fromDateTimeLocalValue(s.end_at) : ''
+      }));
+      const res = await updateBulkDiscountSettings({
+        active_set_id: selectedDiscountSetId,
+        sets: payloadSets
+      });
       if (res && res.bulk_discount) {
-        setDiscountForm({
-          ...DEFAULT_SITE_FORMS.bulk_discount,
-          ...res.bulk_discount,
-          watch_ids: Array.isArray(res.bulk_discount.watch_ids) ? res.bulk_discount.watch_ids.map(String) : [],
-          start_at: toDateTimeLocalValue(res.bulk_discount.start_at),
-          end_at: toDateTimeLocalValue(res.bulk_discount.end_at)
-        });
+        const rawSets = Array.isArray(res.bulk_discount.sets) && res.bulk_discount.sets.length > 0
+          ? res.bulk_discount.sets
+          : [res.bulk_discount];
+        const normalizedSets = rawSets.map((s, idx) => normalizeFrontendBulkSet(s, idx));
+        setDiscountSets(normalizedSets);
+        const preferredId = res.bulk_discount.active_set_id && normalizedSets.some((s) => s.id === res.bulk_discount.active_set_id)
+          ? res.bulk_discount.active_set_id
+          : normalizedSets[0].id;
+        setSelectedDiscountSetId(preferredId);
       }
+      setDiscountDirty(false);
       await loadData({ silent: true });
-      setDiscountSuccess(discountForm.enabled ? 'Bulk discount saved and synced across your storefront!' : 'Bulk discount turned OFF. Original watch prices are shown.');
+      const activeCount = payloadSets.filter((s) => s.enabled).length;
+      setDiscountSuccess(
+        activeCount > 0
+          ? `Saved ${payloadSets.length} discount set${payloadSets.length === 1 ? '' : 's'} (${activeCount} enabled) and synced across your storefront!`
+          : `Saved ${payloadSets.length} discount set${payloadSets.length === 1 ? '' : 's'}. All discounts are currently OFF.`
+      );
     } catch (err) {
       setDiscountError(err.message || 'Failed to save bulk discount settings.');
     } finally {
@@ -1568,23 +1745,28 @@ export default function AdminDashboardPage() {
   };
 
   // Live bulk discount status + affected preview list
-  const discountStatus = useMemo(() => {
-    if (!discountForm.enabled) return { key: 'off', label: 'Off', tone: 'is-off' };
-    const val = Number(discountForm.discount_value || 0);
-    if (val <= 0) return { key: 'off', label: 'Set value', tone: 'is-off' };
-    if (discountForm.schedule_enabled) {
-      const now = Date.now();
-      const startIso = fromDateTimeLocalValue(discountForm.start_at);
-      const endIso = fromDateTimeLocalValue(discountForm.end_at);
-      if (startIso && now < Date.parse(startIso)) {
-        return { key: 'scheduled', label: 'Scheduled', tone: 'is-warning' };
-      }
-      if (endIso && now > Date.parse(endIso)) {
-        return { key: 'expired', label: 'Expired', tone: 'is-off' };
-      }
-    }
-    return { key: 'active', label: 'Active now', tone: 'is-active' };
-  }, [discountForm]);
+  const activeDiscountSetsCount = useMemo(
+    () => discountSets.filter((s) => getBulkSetStatus(s).key === 'active').length,
+    [discountSets]
+  );
+
+  const discountStatus = useMemo(
+    () => getBulkSetStatus(discountForm),
+    [discountForm]
+  );
+
+  const activeTabLabel = {
+    inventory: 'Inventory',
+    brands: 'Watch brands',
+    transactions: 'Featured transactions',
+    about: 'About page',
+    contact: 'Contact details',
+    announcement: 'Announcement banner',
+    discounts: 'Bulk discount',
+    launch: 'Launch effect',
+    maintenance: 'Maintenance mode',
+    password: 'Change password'
+  }[activeTab] || 'Inventory';
 
   const discountPreviewWatches = useMemo(() => {
     const val = Number(discountForm.discount_value || 0);
@@ -1632,11 +1814,12 @@ export default function AdminDashboardPage() {
         <div className="admin-sidebar-header">
           <div className="admin-brand-lockup">
             <div className="admin-logo-ring">
-              <WatchLabLogo size={42} />
+              <WatchLabLogo size={40} />
             </div>
-            <h2 className="admin-brand">
-              <span>Watch Lab</span>{' '}<span>Cebu</span>
-            </h2>
+            <div className="admin-brand-text">
+              <h2 className="admin-brand">Watch Lab Cebu</h2>
+              <span className="admin-brand-sub">Admin · {activeTabLabel}</span>
+            </div>
           </div>
           <button
             type="button"
@@ -1649,127 +1832,182 @@ export default function AdminDashboardPage() {
           </button>
         </div>
 
-        <nav className={`admin-nav ${mobileNavOpen ? 'is-open' : ''}`}>
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'inventory' ? 'active' : ''}`}
-            aria-current={activeTab === 'inventory' ? 'page' : undefined}
-            onClick={() => selectTab('inventory')}
-          >
-            <span>Inventory</span>
-          </button>
+        <div className={`admin-sidebar-drawer ${mobileNavOpen ? 'is-open' : ''}`}>
+          <nav className="admin-nav">
+            <div className="admin-nav-section">
+              <div className="admin-nav-label">Catalog</div>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'inventory' ? 'active' : ''}`}
+                aria-current={activeTab === 'inventory' ? 'page' : undefined}
+                onClick={() => selectTab('inventory')}
+              >
+                <span className="admin-nav-item-main">
+                  <Package size={16} aria-hidden="true" />
+                  <span>Inventory</span>
+                </span>
+                <span className="admin-nav-count">{watches.length}</span>
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'brands' ? 'active' : ''}`}
-            aria-current={activeTab === 'brands' ? 'page' : undefined}
-            onClick={() => selectTab('brands')}
-          >
-            <span>
-              Watch brands
-              <span className="admin-nav-count"> ({managedBrands.length})</span>
-            </span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'brands' ? 'active' : ''}`}
+                aria-current={activeTab === 'brands' ? 'page' : undefined}
+                onClick={() => selectTab('brands')}
+              >
+                <span className="admin-nav-item-main">
+                  <Tag size={16} aria-hidden="true" />
+                  <span>Watch brands</span>
+                </span>
+                <span className="admin-nav-count">{managedBrands.length}</span>
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'transactions' ? 'active' : ''}`}
-            aria-current={activeTab === 'transactions' ? 'page' : undefined}
-            onClick={() => selectTab('transactions')}
-          >
-            <span>
-              Featured transactions
-              <span className="admin-nav-count"> ({transactions.length})</span>
-            </span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'transactions' ? 'active' : ''}`}
+                aria-current={activeTab === 'transactions' ? 'page' : undefined}
+                onClick={() => selectTab('transactions')}
+              >
+                <span className="admin-nav-item-main">
+                  <ShoppingBag size={16} aria-hidden="true" />
+                  <span>Transactions</span>
+                </span>
+                <span className="admin-nav-count">{transactions.length}</span>
+              </button>
+            </div>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'about' ? 'active' : ''}`}
-            aria-current={activeTab === 'about' ? 'page' : undefined}
-            onClick={() => selectTab('about')}
-          >
-            <span>About page</span>
-          </button>
+            <div className="admin-nav-section">
+              <div className="admin-nav-label">Storefront</div>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'about' ? 'active' : ''}`}
+                aria-current={activeTab === 'about' ? 'page' : undefined}
+                onClick={() => selectTab('about')}
+              >
+                <span className="admin-nav-item-main">
+                  <ImageIcon size={16} aria-hidden="true" />
+                  <span>About page</span>
+                </span>
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'contact' ? 'active' : ''}`}
-            aria-current={activeTab === 'contact' ? 'page' : undefined}
-            onClick={() => selectTab('contact')}
-          >
-            <span>Contact details</span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'contact' ? 'active' : ''}`}
+                aria-current={activeTab === 'contact' ? 'page' : undefined}
+                onClick={() => selectTab('contact')}
+              >
+                <span className="admin-nav-item-main">
+                  <MapPin size={16} aria-hidden="true" />
+                  <span>Contact details</span>
+                </span>
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'announcement' ? 'active' : ''}`}
-            aria-current={activeTab === 'announcement' ? 'page' : undefined}
-            onClick={() => selectTab('announcement')}
-          >
-            <span>Announcement banner</span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'announcement' ? 'active' : ''}`}
+                aria-current={activeTab === 'announcement' ? 'page' : undefined}
+                onClick={() => selectTab('announcement')}
+              >
+                <span className="admin-nav-item-main">
+                  <Megaphone size={16} aria-hidden="true" />
+                  <span>Announcement</span>
+                </span>
+                {announcementForm.enabled && (
+                  <span className="admin-nav-dot" aria-label="Active" title="Announcement banner is ON" />
+                )}
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'discounts' ? 'active' : ''}`}
-            aria-current={activeTab === 'discounts' ? 'page' : undefined}
-            onClick={() => selectTab('discounts')}
-          >
-            <span>Bulk discount</span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'discounts' ? 'active' : ''}`}
+                aria-current={activeTab === 'discounts' ? 'page' : undefined}
+                onClick={() => selectTab('discounts')}
+              >
+                <span className="admin-nav-item-main">
+                  <Percent size={16} aria-hidden="true" />
+                  <span>Bulk discount</span>
+                </span>
+                {activeDiscountSetsCount > 0 ? (
+                  <span className="admin-nav-pill">{activeDiscountSetsCount} ON</span>
+                ) : (
+                  <span className="admin-nav-count">{discountSets.length}</span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'launch' ? 'active' : ''}`}
-            aria-current={activeTab === 'launch' ? 'page' : undefined}
-            onClick={() => selectTab('launch')}
-          >
-            <span>Launch effect</span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'launch' ? 'active' : ''}`}
+                aria-current={activeTab === 'launch' ? 'page' : undefined}
+                onClick={() => selectTab('launch')}
+              >
+                <span className="admin-nav-item-main">
+                  <Clock size={16} aria-hidden="true" />
+                  <span>Launch effect</span>
+                </span>
+                {launchForm.enabled && (
+                  <span className="admin-nav-dot" aria-label="Enabled" title="Launch effect is ON" />
+                )}
+              </button>
+            </div>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'maintenance' ? 'active' : ''}`}
-            aria-current={activeTab === 'maintenance' ? 'page' : undefined}
-            onClick={() => selectTab('maintenance')}
-          >
-            <span>
-              Maintenance mode
-              {maintenanceForm.enabled && (
-                <span style={{ marginLeft: '6px', color: '#FDE68A', fontWeight: 800 }}>• ON</span>
-              )}
-            </span>
-          </button>
+            <div className="admin-nav-section">
+              <div className="admin-nav-label">System</div>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'maintenance' ? 'active' : ''}`}
+                aria-current={activeTab === 'maintenance' ? 'page' : undefined}
+                onClick={() => selectTab('maintenance')}
+              >
+                <span className="admin-nav-item-main">
+                  <Wrench size={16} aria-hidden="true" />
+                  <span>Maintenance</span>
+                </span>
+                {maintenanceForm.enabled && (
+                  <span className="admin-nav-pill">ON</span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'password' ? 'active' : ''}`}
-            aria-current={activeTab === 'password' ? 'page' : undefined}
-            onClick={() => selectTab('password')}
-          >
-            <span>Change password</span>
-          </button>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeTab === 'password' ? 'active' : ''}`}
+                aria-current={activeTab === 'password' ? 'page' : undefined}
+                onClick={() => selectTab('password')}
+              >
+                <span className="admin-nav-item-main">
+                  <Lock size={16} aria-hidden="true" />
+                  <span>Change password</span>
+                </span>
+              </button>
+            </div>
+          </nav>
 
-          <Link
-            to="/"
-            className="admin-nav-item"
-            onClick={() => setMobileNavOpen(false)}
-          >
-            <span>View website</span>
-          </Link>
+          <div className="admin-sidebar-footer">
+            <Link
+              to="/"
+              className="admin-nav-item"
+              onClick={() => setMobileNavOpen(false)}
+            >
+              <span className="admin-nav-item-main">
+                <ExternalLink size={16} aria-hidden="true" />
+                <span>View website</span>
+              </span>
+            </Link>
 
-          <button
-            type="button"
-            className="admin-nav-item admin-nav-logout"
-            onClick={() => {
-              setMobileNavOpen(false);
-              setShowLogoutConfirm(true);
-            }}
-          >
-            <span>Log out</span>
-          </button>
-        </nav>
+            <button
+              type="button"
+              className="admin-nav-item admin-nav-logout"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setShowLogoutConfirm(true);
+              }}
+            >
+              <span className="admin-nav-item-main">
+                <LogOut size={16} aria-hidden="true" />
+                <span>Log out</span>
+              </span>
+            </button>
+          </div>
+        </div>
       </aside>
 
       {/* Main Content Area */}
@@ -3763,39 +4001,166 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            <div className="admin-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                      Saved discount sets
+                    </h2>
+                    <span className="admin-status-pill is-off">
+                      {discountSets.length} / {MAX_BULK_DISCOUNT_SETS}
+                    </span>
+                    <span className={`admin-status-pill ${activeDiscountSetsCount > 0 ? 'is-active' : 'is-off'}`}>
+                      {activeDiscountSetsCount} active
+                    </span>
+                    {discountDirty && (
+                      <span className="admin-status-pill is-warning">Unsaved changes</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)', marginTop: '3px' }}>
+                    Choose a set below to edit, toggle ON/OFF, or switch promos. If multiple sets match a watch, the lowest price wins (discounts never stack).
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    onClick={handleDuplicateDiscountSet}
+                    disabled={discountSets.length >= MAX_BULK_DISCOUNT_SETS}
+                  >
+                    <Copy size={15} aria-hidden="true" />
+                    <span>Duplicate</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-primary"
+                    onClick={handleAddDiscountSet}
+                    disabled={discountSets.length >= MAX_BULK_DISCOUNT_SETS}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    <span>New discount set</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="admin-discount-set-grid">
+                {discountSets.map((set) => {
+                  const st = getBulkSetStatus(set);
+                  const isSelected = set.id === discountForm.id;
+                  return (
+                    <div
+                      key={set.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`admin-discount-set-card ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => setSelectedDiscountSetId(set.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedDiscountSetId(set.id);
+                        }
+                      }}
+                      aria-pressed={isSelected}
+                    >
+                      <div className="admin-discount-set-head">
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="admin-discount-set-name" title={set.name}>{set.name}</div>
+                          <div className="admin-discount-set-meta">{formatBulkSetSummary(set)}</div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={set.enabled}
+                          aria-label={`Toggle ${set.name}`}
+                          className={`admin-switch ${set.enabled ? 'is-on' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleDiscountSetEnabled(set.id);
+                          }}
+                          style={{ transform: 'scale(0.84)', transformOrigin: 'right center', flexShrink: 0 }}
+                        >
+                          <span className="admin-switch-thumb" />
+                        </button>
+                      </div>
+                      <div className="admin-discount-set-foot">
+                        <span className={`admin-status-pill ${st.tone}`} style={{ fontSize: '0.7rem', padding: '2px 8px' }}>
+                          {st.label}
+                        </span>
+                        <span className="admin-discount-mini-chip">
+                          {set.schedule_enabled ? (
+                            <>
+                              <Clock size={12} aria-hidden="true" />
+                              <span>Scheduled</span>
+                            </>
+                          ) : (
+                            <span>{set.label || 'SALE'}</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <form onSubmit={handleSaveBulkDiscount} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div className="admin-switch-row">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(127, 29, 29, 0.08)', color: 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div className="admin-switch-row" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(127, 29, 29, 0.08)', color: 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Percent size={19} aria-hidden="true" />
                   </div>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text)' }}>
-                        Enable bulk discount
+                        {discountForm.name}
                       </span>
                       <span className={`admin-status-pill ${discountStatus.tone}`}>
                         {discountStatus.label}
                       </span>
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
-                      Applies automatically across your store without modifying original prices
+                      Applies automatically without overwriting original watch prices
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={discountForm.enabled}
-                  aria-label="Toggle bulk discount"
-                  className={`admin-switch ${discountForm.enabled ? 'is-on' : ''}`}
-                  onClick={() => setDiscountForm((prev) => ({ ...prev, enabled: !prev.enabled }))}
-                >
-                  <span className="admin-switch-thumb" />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  {discountSets.length > 1 && (
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      style={{ minHeight: '36px', padding: '6px 12px', fontSize: '0.82rem' }}
+                      onClick={() => handleUseOnlyDiscountSet(discountForm.id)}
+                    >
+                      Use only this set
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={discountForm.enabled}
+                    aria-label="Toggle selected discount set"
+                    className={`admin-switch ${discountForm.enabled ? 'is-on' : ''}`}
+                    onClick={() => updateSelectedDiscountSet((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                  >
+                    <span className="admin-switch-thumb" />
+                  </button>
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="bulk-name">Set name</label>
+                  <input
+                    id="bulk-name"
+                    type="text"
+                    maxLength={60}
+                    placeholder="e.g. Weekend Promo"
+                    value={discountForm.name}
+                    onChange={(e) => updateSelectedDiscountSet({ name: e.target.value })}
+                    className="admin-input"
+                  />
+                </div>
                 <div>
                   <label className="admin-label" htmlFor="bulk-label">Promo badge label</label>
                   <input
@@ -3804,7 +4169,7 @@ export default function AdminDashboardPage() {
                     maxLength={32}
                     placeholder="e.g. LAUNCH SALE"
                     value={discountForm.label}
-                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, label: e.target.value }))}
+                    onChange={(e) => updateSelectedDiscountSet({ label: e.target.value })}
                     className="admin-input"
                   />
                 </div>
@@ -3813,7 +4178,7 @@ export default function AdminDashboardPage() {
                   <select
                     id="bulk-type"
                     value={discountForm.discount_type}
-                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, discount_type: e.target.value }))}
+                    onChange={(e) => updateSelectedDiscountSet({ discount_type: e.target.value })}
                     className="admin-select"
                   >
                     <option value="percent">Percentage (% off)</option>
@@ -3831,7 +4196,7 @@ export default function AdminDashboardPage() {
                     max={discountForm.discount_type === 'fixed' ? 10000000 : 90}
                     step="1"
                     value={discountForm.discount_value}
-                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, discount_value: e.target.value }))}
+                    onChange={(e) => updateSelectedDiscountSet({ discount_value: e.target.value })}
                     className="admin-input"
                   />
                 </div>
@@ -3843,7 +4208,7 @@ export default function AdminDashboardPage() {
                   <select
                     id="bulk-scope"
                     value={discountForm.scope}
-                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, scope: e.target.value }))}
+                    onChange={(e) => updateSelectedDiscountSet({ scope: e.target.value })}
                     className="admin-select"
                   >
                     <option value="all">All watches</option>
@@ -3859,7 +4224,7 @@ export default function AdminDashboardPage() {
                     <select
                       id="bulk-brand"
                       value={discountForm.brand}
-                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, brand: e.target.value }))}
+                      onChange={(e) => updateSelectedDiscountSet({ brand: e.target.value })}
                       className="admin-select"
                     >
                       <option value="">Select a brand...</option>
@@ -3876,7 +4241,7 @@ export default function AdminDashboardPage() {
                     <select
                       id="bulk-condition"
                       value={discountForm.condition}
-                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, condition: e.target.value }))}
+                      onChange={(e) => updateSelectedDiscountSet({ condition: e.target.value })}
                       className="admin-select"
                     >
                       <option value="">Select condition...</option>
@@ -3949,7 +4314,7 @@ export default function AdminDashboardPage() {
                     Schedule discount window
                   </div>
                   <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
-                    Automatically turn this discount on/off between exact dates and times
+                    Automatically turn this discount set on/off between exact dates and times
                   </div>
                 </div>
                 <button
@@ -3958,7 +4323,7 @@ export default function AdminDashboardPage() {
                   aria-checked={discountForm.schedule_enabled}
                   aria-label="Toggle discount schedule"
                   className={`admin-switch ${discountForm.schedule_enabled ? 'is-on' : ''}`}
-                  onClick={() => setDiscountForm((prev) => ({ ...prev, schedule_enabled: !prev.schedule_enabled }))}
+                  onClick={() => updateSelectedDiscountSet((prev) => ({ ...prev, schedule_enabled: !prev.schedule_enabled }))}
                 >
                   <span className="admin-switch-thumb" />
                 </button>
@@ -3972,7 +4337,7 @@ export default function AdminDashboardPage() {
                       id="bulk-start"
                       type="datetime-local"
                       value={discountForm.start_at}
-                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, start_at: e.target.value }))}
+                      onChange={(e) => updateSelectedDiscountSet({ start_at: e.target.value })}
                       className="admin-input"
                     />
                   </div>
@@ -3982,7 +4347,7 @@ export default function AdminDashboardPage() {
                       id="bulk-end"
                       type="datetime-local"
                       value={discountForm.end_at}
-                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, end_at: e.target.value }))}
+                      onChange={(e) => updateSelectedDiscountSet({ end_at: e.target.value })}
                       className="admin-input"
                     />
                   </div>
@@ -3992,7 +4357,7 @@ export default function AdminDashboardPage() {
               {/* Affected watches live preview */}
               <div style={{ border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '14px 16px', background: '#FAF9F9' }}>
                 <div className="admin-label" style={{ marginBottom: '8px' }}>
-                  Preview ({discountPreviewWatches.length} watch{discountPreviewWatches.length === 1 ? '' : 'es'} matched)
+                  Preview for &ldquo;{discountForm.name}&rdquo; ({discountPreviewWatches.length} watch{discountPreviewWatches.length === 1 ? '' : 'es'} matched)
                 </div>
                 {discountPreviewWatches.length === 0 ? (
                   <div style={{ fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No watches match this selection yet.</div>
@@ -4017,9 +4382,20 @@ export default function AdminDashboardPage() {
                 )}
               </div>
 
-              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+              <div className="admin-modal-footer" style={{ marginTop: 0, justifyContent: discountSets.length > 1 ? 'space-between' : 'flex-end' }}>
+                {discountSets.length > 1 && (
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    style={{ color: '#B91C1C', borderColor: 'rgba(185, 28, 28, 0.25)' }}
+                    onClick={() => handleDeleteDiscountSet(discountForm.id)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    <span>Delete set</span>
+                  </button>
+                )}
                 <button type="submit" disabled={savingDiscount} className="admin-btn admin-btn-primary">
-                  {savingDiscount ? 'Saving...' : 'Save bulk discount'}
+                  {savingDiscount ? 'Saving...' : 'Save discount sets'}
                 </button>
               </div>
             </form>

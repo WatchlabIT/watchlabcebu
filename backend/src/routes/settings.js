@@ -11,7 +11,13 @@ const {
   parseBoundedString,
   parseBoundedNumber
 } = require('../utils/security');
-const { serializeAbout, resolveAboutImageRef, isBulkDiscountActive } = require('../utils/media');
+const {
+  serializeAbout,
+  resolveAboutImageRef,
+  getBulkDiscountSets,
+  isSingleBulkDiscountSetActive,
+  isBulkDiscountActive
+} = require('../utils/media');
 
 const router = express.Router();
 
@@ -264,13 +270,105 @@ function parseOptionalLink(raw, maxLen = 300) {
 
 function buildPublicSiteResponse(site) {
   const nowMs = Date.now();
+  const sets = getBulkDiscountSets(site.bulk_discount).map((set) => ({
+    ...set,
+    is_active: isSingleBulkDiscountSetActive(set, nowMs)
+  }));
   return {
     ...site,
     bulk_discount: {
       ...site.bulk_discount,
-      is_active: isBulkDiscountActive(site.bulk_discount, nowMs)
+      sets,
+      is_active: isBulkDiscountActive({ sets }, nowMs)
     },
     server_time: new Date(nowMs).toISOString()
+  };
+}
+
+const MAX_BULK_DISCOUNT_SETS = 20;
+
+function validateBulkDiscountSetInput(rawSet, existingSet, index = 0) {
+  const src = rawSet && typeof rawSet === 'object' ? rawSet : {};
+  const fallbackId = existingSet?.id || `set-${index + 1}`;
+  const rawId = typeof src.id === 'string' && /^[A-Za-z0-9_-]{1,48}$/.test(src.id.trim())
+    ? src.id.trim()
+    : fallbackId;
+  const nameRes = parseBoundedString(src.name, { maxLen: 60 });
+  const labelRes = parseBoundedString(src.label, { maxLen: 32 });
+  const discountType = src.discount_type !== undefined
+    ? (src.discount_type === 'fixed' ? 'fixed' : 'percent')
+    : (existingSet?.discount_type === 'fixed' ? 'fixed' : 'percent');
+  const maxVal = discountType === 'percent' ? 90 : 10000000;
+  const valRes = parseBoundedNumber(src.discount_value, { min: 0, max: maxVal });
+  const allowedScopes = new Set(['all', 'brand', 'condition', 'selected']);
+  const scope = allowedScopes.has(src.scope) ? src.scope : 'all';
+  const brandRes = parseBoundedString(src.brand, { maxLen: 60 });
+  const allowedConditions = new Set(['', 'Brand New', 'Pre-Owned']);
+  const condition = allowedConditions.has(src.condition) ? src.condition : '';
+  const scheduleEnabled = src.schedule_enabled === true;
+  const startRes = parseOptionalIsoDate(src.start_at);
+  const endRes = parseOptionalIsoDate(src.end_at);
+  const enabled = src.enabled === true;
+
+  const displayName = (nameRes.ok && nameRes.value && nameRes.value.trim())
+    ? nameRes.value.trim()
+    : (existingSet?.name || `Discount Set ${index + 1}`);
+
+  if (!nameRes.ok || !labelRes.ok || !brandRes.ok) {
+    return { ok: false, error: `Invalid name, label, or brand for "${displayName}".` };
+  }
+  if (!valRes.ok) {
+    return {
+      ok: false,
+      error: discountType === 'percent'
+        ? `Percentage discount for "${displayName}" must be between 1% and 90%.`
+        : `Fixed discount amount for "${displayName}" must be valid.`
+    };
+  }
+  if (enabled && (!valRes.value || valRes.value <= 0)) {
+    return { ok: false, error: `Please enter a discount value greater than 0 for "${displayName}".` };
+  }
+  if (!startRes.ok || !endRes.ok) {
+    return { ok: false, error: `Invalid schedule start or end date for "${displayName}".` };
+  }
+  if (scheduleEnabled && startRes.value && endRes.value && Date.parse(endRes.value) <= Date.parse(startRes.value)) {
+    return { ok: false, error: `Schedule end date must be after the start date for "${displayName}".` };
+  }
+
+  let watchIds = [];
+  if (Array.isArray(src.watch_ids)) {
+    watchIds = src.watch_ids
+      .slice(0, 200)
+      .map((id) => String(id).trim())
+      .filter((id) => /^[A-Za-z0-9_-]{1,32}$/.test(id));
+  }
+  if (enabled && scope === 'brand' && !(brandRes.value && brandRes.value.trim())) {
+    return { ok: false, error: `Please select a brand for "${displayName}".` };
+  }
+  if (enabled && scope === 'condition' && !condition) {
+    return { ok: false, error: `Please select a condition for "${displayName}".` };
+  }
+  if (enabled && scope === 'selected' && watchIds.length === 0) {
+    return { ok: false, error: `Please pick at least one watch for "${displayName}".` };
+  }
+
+  return {
+    ok: true,
+    value: {
+      id: rawId,
+      name: displayName,
+      enabled,
+      label: (labelRes.value && labelRes.value.trim()) ? labelRes.value.trim().toUpperCase() : 'SALE',
+      discount_type: discountType,
+      discount_value: valRes.value ?? 0,
+      scope,
+      brand: scope === 'brand' ? (brandRes.value || '') : '',
+      condition: scope === 'condition' ? condition : '',
+      watch_ids: scope === 'selected' ? watchIds : [],
+      schedule_enabled: scheduleEnabled,
+      start_at: scheduleEnabled ? (startRes.value || '') : '',
+      end_at: scheduleEnabled ? (endRes.value || '') : ''
+    }
   };
 }
 
@@ -352,75 +450,59 @@ router.put('/settings/announcement', requireAdminAuth, csrfOriginCheck, (req, re
   }
 });
 
-// PUT /api/settings/bulk-discount - Admin configure bulk discount switch & schedule
+// PUT /api/settings/bulk-discount - Admin configure one or multiple bulk discount sets & schedules
 router.put('/settings/bulk-discount', requireAdminAuth, csrfOriginCheck, (req, res) => {
   try {
     const existingBulk = dbOps.getSiteSettings().bulk_discount;
-    const enabled = req.body?.enabled === true;
-    const labelRes = parseBoundedString(req.body?.label, { maxLen: 32 });
-    const discountType = req.body?.discount_type !== undefined
-      ? (req.body.discount_type === 'fixed' ? 'fixed' : 'percent')
-      : (existingBulk.discount_type === 'fixed' ? 'fixed' : 'percent');
-    const maxVal = discountType === 'percent' ? 90 : 10000000;
-    const valRes = parseBoundedNumber(req.body?.discount_value, { min: 0, max: maxVal });
-    const allowedScopes = new Set(['all', 'brand', 'condition', 'selected']);
-    const scope = allowedScopes.has(req.body?.scope) ? req.body.scope : 'all';
-    const brandRes = parseBoundedString(req.body?.brand, { maxLen: 60 });
-    const allowedConditions = new Set(['', 'Brand New', 'Pre-Owned']);
-    const condition = allowedConditions.has(req.body?.condition) ? req.body.condition : '';
-    const scheduleEnabled = req.body?.schedule_enabled === true;
-    const startRes = parseOptionalIsoDate(req.body?.start_at);
-    const endRes = parseOptionalIsoDate(req.body?.end_at);
+    const existingSets = Array.isArray(existingBulk.sets) && existingBulk.sets.length > 0
+      ? existingBulk.sets
+      : [existingBulk];
 
-    if (!labelRes.ok || !brandRes.ok) {
-      return res.status(400).json({ error: 'Invalid discount label or brand.' });
-    }
-    if (!valRes.ok) {
-      return res.status(400).json({
-        error: discountType === 'percent'
-          ? 'Percentage discount must be between 1% and 90%.'
-          : 'Fixed discount amount must be valid.'
-      });
-    }
-    if (enabled && (!valRes.value || valRes.value <= 0)) {
-      return res.status(400).json({ error: 'Please enter a discount value greater than 0.' });
-    }
-    if (!startRes.ok || !endRes.ok) {
-      return res.status(400).json({ error: 'Invalid schedule start or end date.' });
-    }
-    if (scheduleEnabled && startRes.value && endRes.value && Date.parse(endRes.value) <= Date.parse(startRes.value)) {
-      return res.status(400).json({ error: 'Schedule end date must be after the start date.' });
+    let nextSets = [];
+    let requestedActiveId = typeof req.body?.active_set_id === 'string'
+      ? req.body.active_set_id.trim()
+      : existingBulk.active_set_id;
+
+    if (Array.isArray(req.body?.sets)) {
+      if (req.body.sets.length === 0) {
+        return res.status(400).json({ error: 'Keep at least one bulk discount set.' });
+      }
+      if (req.body.sets.length > MAX_BULK_DISCOUNT_SETS) {
+        return res.status(400).json({ error: `You can save up to ${MAX_BULK_DISCOUNT_SETS} bulk discount sets.` });
+      }
+
+      const seenIds = new Set();
+      for (let i = 0; i < req.body.sets.length; i += 1) {
+        const rawSet = req.body.sets[i];
+        const matchExisting = existingSets.find((s) => rawSet?.id && s.id === rawSet.id) || null;
+        const result = validateBulkDiscountSetInput(rawSet, matchExisting, i);
+        if (!result.ok) {
+          return res.status(400).json({ error: result.error });
+        }
+        let uniqueId = result.value.id;
+        if (seenIds.has(uniqueId)) {
+          uniqueId = `${uniqueId.slice(0, 40)}-${i + 1}`;
+        }
+        seenIds.add(uniqueId);
+        nextSets.push({ ...result.value, id: uniqueId });
+      }
+    } else {
+      // Legacy single-set update payload: update the first set without dropping other sets
+      const result = validateBulkDiscountSetInput(req.body, existingSets[0], 0);
+      if (!result.ok) {
+        return res.status(400).json({ error: result.error });
+      }
+      nextSets = [result.value, ...existingSets.slice(1)];
+      requestedActiveId = result.value.id;
     }
 
-    let watchIds = [];
-    if (Array.isArray(req.body?.watch_ids)) {
-      watchIds = req.body.watch_ids
-        .slice(0, 200)
-        .map((id) => String(id).trim())
-        .filter((id) => /^[A-Za-z0-9_-]{1,32}$/.test(id));
-    }
-    if (enabled && scope === 'brand' && !(brandRes.value && brandRes.value.trim())) {
-      return res.status(400).json({ error: 'Please select a brand for this bulk discount.' });
-    }
-    if (enabled && scope === 'condition' && !condition) {
-      return res.status(400).json({ error: 'Please select a condition for this bulk discount.' });
-    }
-    if (enabled && scope === 'selected' && watchIds.length === 0) {
-      return res.status(400).json({ error: 'Please pick at least one watch for this bulk discount.' });
-    }
+    const activeSet = nextSets.find((s) => s.id === requestedActiveId)
+      || nextSets.find((s) => s.enabled)
+      || nextSets[0];
 
     const updated = dbOps.updateSiteSection('bulk_discount', {
-      enabled,
-      label: (labelRes.value && labelRes.value.trim()) ? labelRes.value.trim().toUpperCase() : 'SALE',
-      discount_type: discountType,
-      discount_value: valRes.value ?? 0,
-      scope,
-      brand: scope === 'brand' ? (brandRes.value || '') : '',
-      condition: scope === 'condition' ? condition : '',
-      watch_ids: scope === 'selected' ? watchIds : [],
-      schedule_enabled: scheduleEnabled,
-      start_at: scheduleEnabled ? (startRes.value || '') : '',
-      end_at: scheduleEnabled ? (endRes.value || '') : ''
+      active_set_id: activeSet.id,
+      sets: nextSets
     });
 
     return res.json({

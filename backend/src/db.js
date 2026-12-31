@@ -38,6 +38,105 @@ const DEFAULT_ABOUT = {
   updated_at: null
 };
 
+const DEFAULT_BULK_DISCOUNT_SET = {
+  id: 'set-default',
+  name: 'Default Discount Set',
+  enabled: false,
+  label: 'SALE',
+  discount_type: 'percent', // 'percent' | 'fixed'
+  discount_value: 0,
+  scope: 'all', // 'all' | 'brand' | 'condition' | 'selected'
+  brand: '',
+  condition: '',
+  watch_ids: [],
+  schedule_enabled: false,
+  start_at: '',
+  end_at: ''
+};
+
+function normalizeBulkSet(raw, fallbackId = 'set-default', fallbackName = 'Discount Set') {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const idClean = String(src.id || fallbackId)
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 48) || fallbackId;
+  const discountType = src.discount_type === 'fixed' ? 'fixed' : 'percent';
+  const rawVal = Number(src.discount_value);
+  const scope = ['all', 'brand', 'condition', 'selected'].includes(src.scope) ? src.scope : 'all';
+  const label = typeof src.label === 'string' && src.label.trim()
+    ? src.label.trim().toUpperCase().slice(0, 32)
+    : 'SALE';
+  const name = typeof src.name === 'string' && src.name.trim()
+    ? src.name.trim().slice(0, 60)
+    : fallbackName;
+  return {
+    id: idClean,
+    name,
+    enabled: src.enabled === true,
+    label,
+    discount_type: discountType,
+    discount_value: Number.isFinite(rawVal) && rawVal >= 0 ? rawVal : 0,
+    scope,
+    brand: scope === 'brand' && typeof src.brand === 'string' ? src.brand.trim().slice(0, 60) : '',
+    condition: scope === 'condition' && (src.condition === 'Brand New' || src.condition === 'Pre-Owned') ? src.condition : '',
+    watch_ids: scope === 'selected' && Array.isArray(src.watch_ids)
+      ? src.watch_ids.map((v) => String(v).trim()).filter(Boolean)
+      : [],
+    schedule_enabled: src.schedule_enabled === true,
+    start_at: src.schedule_enabled === true && typeof src.start_at === 'string' ? src.start_at : '',
+    end_at: src.schedule_enabled === true && typeof src.end_at === 'string' ? src.end_at : ''
+  };
+}
+
+function normalizeBulkDiscount(savedBulk) {
+  const raw = savedBulk && typeof savedBulk === 'object' ? savedBulk : {};
+  let sets = [];
+  if (Array.isArray(raw.sets)) {
+    const seenIds = new Set();
+    sets = raw.sets.slice(0, 20).map((item, idx) => {
+      const normalized = normalizeBulkSet(item, `set-${idx + 1}`, `Discount Set ${idx + 1}`);
+      let uniqueId = normalized.id;
+      if (seenIds.has(uniqueId)) {
+        uniqueId = `${uniqueId.slice(0, 40)}-${idx + 1}`;
+      }
+      seenIds.add(uniqueId);
+      return { ...normalized, id: uniqueId };
+    });
+  } else {
+    // Seamless migration from legacy single bulk_discount object
+    const legacyName = typeof raw.name === 'string' && raw.name.trim()
+      ? raw.name.trim().slice(0, 60)
+      : (typeof raw.label === 'string' && raw.label.trim() && raw.label.trim().toUpperCase() !== 'SALE'
+        ? `${raw.label.trim()} Set`.slice(0, 60)
+        : DEFAULT_BULK_DISCOUNT_SET.name);
+    sets = [normalizeBulkSet({ ...DEFAULT_BULK_DISCOUNT_SET, ...raw }, 'set-default', legacyName)];
+  }
+
+  if (sets.length === 0) {
+    sets = [{ ...DEFAULT_BULK_DISCOUNT_SET, watch_ids: [] }];
+  }
+
+  const primarySet = sets.find((s) => s.enabled) || sets[0];
+  const requestedActiveId = typeof raw.active_set_id === 'string' ? raw.active_set_id.trim() : '';
+  const activeSetId = sets.some((s) => s.id === requestedActiveId) ? requestedActiveId : primarySet.id;
+
+  return {
+    enabled: sets.some((s) => s.enabled),
+    label: primarySet.label,
+    discount_type: primarySet.discount_type,
+    discount_value: primarySet.discount_value,
+    scope: primarySet.scope,
+    brand: primarySet.brand,
+    condition: primarySet.condition,
+    watch_ids: [...primarySet.watch_ids],
+    schedule_enabled: primarySet.schedule_enabled,
+    start_at: primarySet.start_at,
+    end_at: primarySet.end_at,
+    active_set_id: activeSetId,
+    sets
+  };
+}
+
 const DEFAULT_SITE_SETTINGS = {
   maintenance: {
     enabled: false,
@@ -53,17 +152,9 @@ const DEFAULT_SITE_SETTINGS = {
     style: 'maroon' // 'maroon' | 'gold' | 'dark'
   },
   bulk_discount: {
-    enabled: false,
-    label: 'SALE',
-    discount_type: 'percent', // 'percent' | 'fixed'
-    discount_value: 0,
-    scope: 'all', // 'all' | 'brand' | 'condition' | 'selected'
-    brand: '',
-    condition: '',
-    watch_ids: [],
-    schedule_enabled: false,
-    start_at: '',
-    end_at: ''
+    ...DEFAULT_BULK_DISCOUNT_SET,
+    active_set_id: DEFAULT_BULK_DISCOUNT_SET.id,
+    sets: [{ ...DEFAULT_BULK_DISCOUNT_SET, watch_ids: [] }]
   },
   launch: {
     enabled: true,
@@ -600,13 +691,7 @@ const dbOps = {
         ...DEFAULT_SITE_SETTINGS.announcement,
         ...(saved.announcement && typeof saved.announcement === 'object' ? saved.announcement : {})
       },
-      bulk_discount: {
-        ...DEFAULT_SITE_SETTINGS.bulk_discount,
-        ...(saved.bulk_discount && typeof saved.bulk_discount === 'object' ? saved.bulk_discount : {}),
-        watch_ids: Array.isArray(saved.bulk_discount?.watch_ids)
-          ? saved.bulk_discount.watch_ids.map((v) => String(v).trim()).filter(Boolean)
-          : []
-      },
+      bulk_discount: normalizeBulkDiscount(saved.bulk_discount),
       launch: {
         ...DEFAULT_SITE_SETTINGS.launch,
         ...(saved.launch && typeof saved.launch === 'object' ? saved.launch : {})
@@ -623,12 +708,12 @@ const dbOps = {
     const db = loadDatabase();
     if (!db.settings) db.settings = {};
     const current = dbOps.getSiteSettings();
+    const nextSection = section === 'bulk_discount'
+      ? normalizeBulkDiscount({ ...current.bulk_discount, ...updates })
+      : { ...current[section], ...updates };
     const nextSite = {
       ...current,
-      [section]: {
-        ...current[section],
-        ...updates
-      },
+      [section]: nextSection,
       updated_at: new Date().toISOString()
     };
     db.settings.site = nextSite;
