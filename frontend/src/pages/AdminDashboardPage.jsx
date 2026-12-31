@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Plus, Minus, Edit, Trash2, Package, CheckCircle2, Search, ExternalLink,
   RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
@@ -24,7 +23,6 @@ import ConfirmModal from '../components/ConfirmModal';
 import ProtectedImage from '../components/ProtectedImage';
 import WatchLabLogo from '../components/WatchLabLogo';
 import LaunchExperience from '../components/LaunchExperience';
-import MaintenanceScreen from '../components/MaintenanceScreen';
 import { useAuth } from '../context/AuthContext';
 
 const DEFAULT_SITE_FORMS = {
@@ -110,6 +108,7 @@ const DEFAULT_ABOUT_FORM = {
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { admin, logout, clearJustLoggedIn } = useAuth();
   const [enteringDashboard, setEnteringDashboard] = useState(true);
   const initialCacheRef = useRef(null);
@@ -137,7 +136,7 @@ export default function AdminDashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Navigation & Responsive Sidebar State
-  const [activeTab, setActiveTab] = useState('inventory'); // 'inventory' | 'transactions'
+  const [activeTab, setActiveTab] = useState(() => location.state?.initialTab || 'inventory');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
@@ -259,7 +258,6 @@ export default function AdminDashboardPage() {
   const [savingMaintenance, setSavingMaintenance] = useState(false);
   const [maintenanceError, setMaintenanceError] = useState(null);
   const [maintenanceSuccess, setMaintenanceSuccess] = useState(null);
-  const [previewMaintenanceOpen, setPreviewMaintenanceOpen] = useState(false);
 
   const [announcementForm, setAnnouncementForm] = useState(DEFAULT_SITE_FORMS.announcement);
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
@@ -298,7 +296,6 @@ export default function AdminDashboardPage() {
         setShowWatchModal(false);
         setShowTxModal(false);
         setShowImportModal(false);
-        setPreviewMaintenanceOpen(false);
       }
     };
     const handleViewportChange = () => {
@@ -4249,7 +4246,14 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   className="admin-btn admin-btn-secondary"
-                  onClick={() => setPreviewMaintenanceOpen(true)}
+                  onClick={() =>
+                    navigate('/admin/preview-maintenance', {
+                      state: {
+                        draftMaintenance: maintenanceForm,
+                        draftAbout: aboutForm
+                      }
+                    })
+                  }
                 >
                   <Eye size={16} aria-hidden="true" />
                   <span>Preview maintenance page</span>
@@ -4262,65 +4266,6 @@ export default function AdminDashboardPage() {
           </>
         )}
       </main>
-
-      {previewMaintenanceOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Maintenance mode preview"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 100000,
-            overflowY: 'auto'
-          }}
-        >
-          <div
-            style={{
-              position: 'fixed',
-              top: '16px',
-              right: '16px',
-              zIndex: 100002,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '8px 12px 8px 16px',
-              borderRadius: '999px',
-              background: 'rgba(20, 4, 5, 0.86)',
-              border: '1px solid rgba(245, 208, 138, 0.45)',
-              backdropFilter: 'blur(10px)',
-              WebkitBackdropFilter: 'blur(10px)',
-              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.4)',
-              color: '#FDE68A',
-              fontSize: '0.82rem',
-              fontWeight: 700
-            }}
-          >
-            <span>Preview mode</span>
-            <button
-              type="button"
-              onClick={() => setPreviewMaintenanceOpen(false)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '999px',
-                border: 'none',
-                background: '#FFFFFF',
-                color: '#3B0709',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              <X size={14} aria-hidden="true" /> Close
-            </button>
-          </div>
-          <MaintenanceScreen maintenance={maintenanceForm} about={aboutForm} />
-        </div>,
-        document.body
-      )}
 
       {previewLaunchOpen && (
         <LaunchExperience

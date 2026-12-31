@@ -18,6 +18,7 @@ import AdminLoginPage from './pages/AdminLoginPage';
 import PortalEntryPage from './pages/PortalEntryPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminWatchFormPage from './pages/AdminWatchFormPage';
+import AdminMaintenancePreviewPage from './pages/AdminMaintenancePreviewPage';
 
 // Always start every route at the top of the page (unless navigating to a #hash anchor)
 function ScrollToTop() {
@@ -53,10 +54,11 @@ function ProtectedAdminRoute({ children }) {
 
 function AppLayout() {
   const location = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, verifyAdminSession } = useAuth();
   const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
   const hidePublicChrome =
     cleanPath === '/admin/dashboard' ||
+    cleanPath === '/admin/preview-maintenance' ||
     cleanPath === '/portal' ||
     cleanPath === '/watchlab-portal-bea-cebu-access-x99';
 
@@ -74,7 +76,20 @@ function AppLayout() {
           fetchAboutSettings().catch(() => null)
         ]);
         if (!active) return;
-        if (siteRes) setSiteSettings(siteRes);
+        if (siteRes) {
+          setSiteSettings(siteRes);
+          // If maintenance mode or pre-launch strict lock is active on a public route,
+          // verify whether the visitor holds a valid admin cookie so admins ALWAYS bypass.
+          const isGateOn =
+            Boolean(siteRes?.maintenance?.enabled) ||
+            (Boolean(siteRes?.launch?.enabled) &&
+              (siteRes?.launch?.mode || 'strict_lock') === 'strict_lock' &&
+              Date.parse(siteRes?.server_time || new Date().toISOString()) <
+                Date.parse(siteRes?.launch?.launch_at || '2027-01-03T00:00:00+08:00'));
+          if (!hidePublicChrome && isGateOn && !isAuthenticated) {
+            await verifyAdminSession();
+          }
+        }
         if (aboutRes && aboutRes.about) setAboutSettings(aboutRes.about);
       } catch {
         // Ignore transient site-settings fetch failures
@@ -84,7 +99,7 @@ function AppLayout() {
     }
     loadSiteControls();
     return () => { active = false; };
-  }, [cleanPath]);
+  }, [cleanPath, hidePublicChrome, isAuthenticated, verifyAdminSession]);
 
   const maintenanceActive = Boolean(siteSettings?.maintenance?.enabled);
   const showMaintenancePage = !hidePublicChrome && maintenanceActive && !isAuthenticated;
@@ -207,6 +222,14 @@ function AppLayout() {
             element={
               <ProtectedAdminRoute>
                 <AdminDashboardPage />
+              </ProtectedAdminRoute>
+            }
+          />
+          <Route
+            path="/admin/preview-maintenance"
+            element={
+              <ProtectedAdminRoute>
+                <AdminMaintenancePreviewPage />
               </ProtectedAdminRoute>
             }
           />

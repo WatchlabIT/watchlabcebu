@@ -116,6 +116,22 @@ export function AuthProvider({ children }) {
     return () => { active = false; };
   }, [isPortalPage, isAdminRoute, isSecretEntry, admin, portalUnlocked]);
 
+  const verifyAdminSession = useCallback(async () => {
+    if (admin) return true;
+    if (sessionCheckedRef.current) return false;
+    try {
+      const sessionRes = await checkAdminSession();
+      sessionCheckedRef.current = true;
+      const found = sessionRes && sessionRes.admin ? sessionRes.admin : null;
+      setAdmin(found);
+      return Boolean(found);
+    } catch {
+      sessionCheckedRef.current = true;
+      setAdmin(null);
+      return false;
+    }
+  }, [admin]);
+
   const unlockPortal = useCallback(async (key) => {
     portalCheckInFlightRef.current = true;
     portalCheckedRef.current = true;
@@ -185,6 +201,7 @@ export function AuthProvider({ children }) {
         clearSecretEntry,
         portalUnlocked,
         portalChecking,
+        verifyAdminSession,
         unlockPortal,
         login,
         logout

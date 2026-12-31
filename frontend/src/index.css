@@ -51,7 +51,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.6;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -480,8 +480,8 @@ img, .protected-image {
 /* Mobile Screen Specific Viewport Adaptations */
 @media (max-width: 640px) {
   html, body {
-    overflow-x: hidden !important;
-    width: 100vw;
+    overflow-x: clip !important;
+    width: 100%;
   }
 
   .container {
@@ -918,16 +918,18 @@ img, .protected-image {
 
 /* Sidebar */
 .admin-sidebar {
-  width: 220px;
-  min-width: 220px;
+  width: 224px;
+  min-width: 224px;
   background: var(--adm-sidebar);
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
-  padding: 28px 16px 24px;
+  padding: 22px 14px 18px;
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   z-index: 40;
   box-shadow: 4px 0 24px rgba(69, 10, 10, 0.2);
 }
@@ -937,7 +939,8 @@ img, .protected-image {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 4px 26px;
+  padding: 0 4px 18px;
+  flex-shrink: 0;
 }
 
 .admin-brand-lockup {
@@ -984,19 +987,38 @@ img, .protected-image {
 .admin-nav {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+.admin-nav::-webkit-scrollbar {
+  width: 5px;
+}
+
+.admin-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
 }
 
 .admin-nav-item {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 38px;
+  padding: 8px 12px;
   border-radius: 8px;
   border: none;
   background: transparent;
   color: rgba(255, 255, 255, 0.9);
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   font-weight: 500;
   line-height: 1.3;
   text-align: left;
@@ -1005,6 +1027,7 @@ img, .protected-image {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -1899,6 +1922,8 @@ img, .protected-image {
     width: 100%;
     min-width: 0;
     height: auto;
+    max-height: 100vh;
+    max-height: 100dvh;
     position: sticky;
     top: 0;
     padding: 12px 16px;
@@ -1932,6 +1957,9 @@ img, .protected-image {
 
   .admin-nav.is-open {
     display: flex;
+    max-height: calc(100vh - 70px);
+    max-height: calc(100dvh - 70px);
+    overflow-y: auto;
   }
 
   .admin-nav-item.admin-nav-logout {
