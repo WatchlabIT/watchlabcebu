@@ -11,7 +11,7 @@ const {
   parseBoundedString,
   parseBoundedNumber
 } = require('../utils/security');
-const { serializeWatch, resolveWatchImageRefs } = require('../utils/media');
+const { serializeWatch, serializeWatchWithBulk, resolveWatchImageRefs } = require('../utils/media');
 
 const router = express.Router();
 
@@ -106,7 +106,11 @@ router.get('/watches', async (req, res) => {
     const condition = typeof req.query.condition === 'string' ? req.query.condition : undefined;
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
     const watches = await dbOps.getAllWatches({ brand, condition, search });
-    return res.json({ count: watches.length, watches: watches.map(serializeWatch) });
+    const bulkDiscount = dbOps.getSiteSettings().bulk_discount;
+    return res.json({
+      count: watches.length,
+      watches: watches.map((w) => serializeWatchWithBulk(w, bulkDiscount))
+    });
   } catch (err) {
     console.error('Error fetching watches:', err.message);
     return res.status(500).json({ error: 'Failed to fetch watch catalog.' });
@@ -119,7 +123,11 @@ router.get('/watches/new-arrivals', async (req, res) => {
     const parsedLimit = parseBoundedNumber(req.query.limit, { min: 1, max: 50, integer: true });
     const limit = parsedLimit.ok && parsedLimit.value !== undefined ? parsedLimit.value : 4;
     const watches = await dbOps.getNewArrivals(limit);
-    return res.json({ count: watches.length, watches: watches.map(serializeWatch) });
+    const bulkDiscount = dbOps.getSiteSettings().bulk_discount;
+    return res.json({
+      count: watches.length,
+      watches: watches.map((w) => serializeWatchWithBulk(w, bulkDiscount))
+    });
   } catch (err) {
     console.error('Error fetching new arrivals:', err.message);
     return res.status(500).json({ error: 'Failed to fetch new arrivals.' });
@@ -144,7 +152,8 @@ router.get('/watches/:id', async (req, res) => {
     if (!watch) {
       return res.status(404).json({ error: 'Watch listing not found.' });
     }
-    return res.json({ watch: serializeWatch(watch) });
+    const bulkDiscount = dbOps.getSiteSettings().bulk_discount;
+    return res.json({ watch: serializeWatchWithBulk(watch, bulkDiscount) });
   } catch (err) {
     console.error('Error fetching watch:', err.message);
     return res.status(500).json({ error: 'Failed to fetch watch details.' });

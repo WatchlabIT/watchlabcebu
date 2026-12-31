@@ -98,12 +98,106 @@ function resolveAboutImageRef(url, existingAbout) {
   return url;
 }
 
+function isBulkDiscountActive(bulkDiscount, nowMs = Date.now()) {
+  if (!bulkDiscount || bulkDiscount.enabled !== true) return false;
+  const type = bulkDiscount.discount_type === 'fixed' ? 'fixed' : 'percent';
+  const value = Number(bulkDiscount.discount_value);
+  if (!Number.isFinite(value) || value <= 0) return false;
+  if (type === 'percent' && value > 90) return false;
+
+  if (bulkDiscount.schedule_enabled) {
+    if (bulkDiscount.start_at) {
+      const startMs = Date.parse(bulkDiscount.start_at);
+      if (Number.isFinite(startMs) && nowMs < startMs) return false;
+    }
+    if (bulkDiscount.end_at) {
+      const endMs = Date.parse(bulkDiscount.end_at);
+      if (Number.isFinite(endMs) && nowMs > endMs) return false;
+    }
+  }
+  return true;
+}
+
+function doesBulkDiscountMatchWatch(watch, bulkDiscount) {
+  if (!watch || !bulkDiscount) return false;
+  const scope = bulkDiscount.scope || 'all';
+  if (scope === 'all') return true;
+  if (scope === 'brand') {
+    const target = String(bulkDiscount.brand || '').trim().toLowerCase();
+    return Boolean(target && String(watch.brand || '').trim().toLowerCase() === target);
+  }
+  if (scope === 'condition') {
+    const target = String(bulkDiscount.condition || '').trim().toLowerCase();
+    return Boolean(target && String(watch.condition || '').trim().toLowerCase() === target);
+  }
+  if (scope === 'selected') {
+    const ids = Array.isArray(bulkDiscount.watch_ids)
+      ? bulkDiscount.watch_ids.map((v) => String(v).trim())
+      : [];
+    return ids.includes(String(watch.id).trim());
+  }
+  return false;
+}
+
+function computeBulkDiscountForWatch(watch, bulkDiscount, nowMs = Date.now()) {
+  if (!isBulkDiscountActive(bulkDiscount, nowMs)) return null;
+  if (!doesBulkDiscountMatchWatch(watch, bulkDiscount)) return null;
+
+  const basePrice = Number(watch?.price || 0);
+  const manualOrig = Number(watch?.original_price);
+  const hasManualSale = Boolean(
+    (watch?.is_on_sale === true || watch?.is_on_sale === 'true' || watch?.is_on_sale === 1) &&
+    Number.isFinite(manualOrig) &&
+    manualOrig > basePrice &&
+    basePrice >= 0
+  );
+  const compareOriginal = hasManualSale ? manualOrig : basePrice;
+  if (!Number.isFinite(compareOriginal) || compareOriginal <= 0) return null;
+
+  const type = bulkDiscount.discount_type === 'fixed' ? 'fixed' : 'percent';
+  const rawVal = Number(bulkDiscount.discount_value);
+  let candidateSale = compareOriginal;
+  if (type === 'percent') {
+    candidateSale = Math.max(0, Math.round(compareOriginal * (1 - rawVal / 100)));
+  } else {
+    candidateSale = Math.max(0, Math.round(compareOriginal - rawVal));
+  }
+
+  // Never worsen an existing individual manual sale; apply only if bulk sale is strictly cheaper
+  const currentEffective = hasManualSale ? basePrice : compareOriginal;
+  if (candidateSale >= currentEffective) return null;
+
+  const savings = Math.max(0, compareOriginal - candidateSale);
+  const discountPercent = Math.max(1, Math.round((savings / compareOriginal) * 100));
+  return {
+    active: true,
+    label: String(bulkDiscount.label || 'SALE').trim().slice(0, 32) || 'SALE',
+    type,
+    value: rawVal,
+    original_price: compareOriginal,
+    sale_price: candidateSale,
+    discount_percent: discountPercent,
+    savings
+  };
+}
+
+function serializeWatchWithBulk(watch, bulkDiscount, nowMs = Date.now()) {
+  const serialized = serializeWatch(watch);
+  if (!serialized || typeof serialized !== 'object') return serialized;
+  const bulk = computeBulkDiscountForWatch(watch, bulkDiscount, nowMs);
+  return bulk ? { ...serialized, bulk_discount: bulk } : { ...serialized, bulk_discount: null };
+}
+
 module.exports = {
   getWatchImagesArray,
   serializeWatch,
+  serializeWatchWithBulk,
   serializeTransaction,
   serializeAbout,
   resolveWatchImageRefs,
   resolveTransactionImageRef,
-  resolveAboutImageRef
+  resolveAboutImageRef,
+  isBulkDiscountActive,
+  doesBulkDiscountMatchWatch,
+  computeBulkDiscountForWatch
 };

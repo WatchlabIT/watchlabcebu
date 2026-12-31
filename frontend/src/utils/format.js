@@ -64,18 +64,42 @@ export function getMessengerUrl(watchName = '', price = 0, about = null) {
   return rawBase;
 }
 
-// Compute normalized sale pricing info for a watch
+// Compute normalized sale pricing info for a watch (supports active bulk discount without mutating base price)
 export function getSaleInfo(watch) {
+  const bulk = watch?.bulk_discount;
+  if (
+    bulk &&
+    bulk.active === true &&
+    Number.isFinite(Number(bulk.sale_price)) &&
+    Number.isFinite(Number(bulk.original_price)) &&
+    Number(bulk.original_price) > Number(bulk.sale_price) &&
+    Number(bulk.sale_price) >= 0
+  ) {
+    const originalPrice = Number(bulk.original_price);
+    const salePrice = Number(bulk.sale_price);
+    const savings = Math.max(0, originalPrice - salePrice);
+    const discountPercent = originalPrice > 0 ? Math.max(1, Math.round((savings / originalPrice) * 100)) : 0;
+    return {
+      isOnSale: true,
+      isBulk: true,
+      label: typeof bulk.label === 'string' && bulk.label.trim() ? bulk.label.trim() : 'SALE',
+      originalPrice,
+      salePrice,
+      discountPercent,
+      savings
+    };
+  }
+
   const salePrice = Number(watch?.price || 0);
   const rawOriginal = Number(watch?.original_price);
   const flagged = watch?.is_on_sale === true || watch?.is_on_sale === 'true' || watch?.is_on_sale === 1;
   const isOnSale = Boolean(flagged && Number.isFinite(rawOriginal) && rawOriginal > salePrice && salePrice >= 0);
   if (!isOnSale) {
-    return { isOnSale: false, originalPrice: null, salePrice, discountPercent: 0, savings: 0 };
+    return { isOnSale: false, isBulk: false, label: 'SALE', originalPrice: null, salePrice, discountPercent: 0, savings: 0 };
   }
   const savings = Math.max(0, rawOriginal - salePrice);
   const discountPercent = rawOriginal > 0 ? Math.max(1, Math.round((savings / rawOriginal) * 100)) : 0;
-  return { isOnSale: true, originalPrice: rawOriginal, salePrice, discountPercent, savings };
+  return { isOnSale: true, isBulk: false, label: 'SALE', originalPrice: rawOriginal, salePrice, discountPercent, savings };
 }
 
 const DATA_IMAGE_PREFIX_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;

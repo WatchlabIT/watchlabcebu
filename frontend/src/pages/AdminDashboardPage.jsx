@@ -4,7 +4,8 @@ import {
   Plus, Minus, Edit, Trash2, Package, CheckCircle2, Search, ExternalLink,
   RefreshCw, Sparkles, Upload, X, MapPin, Star, ChevronDown, AlertCircle,
   Download, FileSpreadsheet, MoreHorizontal, Menu, Image as ImageIcon,
-  DollarSign, ShoppingBag, ArrowUp, ArrowDown, Tag, Lock, Eye, EyeOff
+  DollarSign, ShoppingBag, ArrowUp, ArrowDown, Tag, Lock, Eye, EyeOff,
+  Wrench, Megaphone, Percent, Clock
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -12,14 +13,68 @@ import {
   createWatch, updateWatch, batchImportWatches, fetchTransactions,
   createTransaction, updateTransaction, deleteTransaction as apiDeleteTransaction,
   fetchManagedBrands, updateManagedBrands, fetchAboutSettings, updateAboutSettings,
-  getCachedDashboardData, changeAdminPassword
+  getCachedDashboardData, changeAdminPassword,
+  fetchSiteSettings, updateMaintenanceSettings, updateAnnouncementSettings,
+  updateBulkDiscountSettings, updateLaunchSettings
 } from '../utils/api';
 import { formatPrice, getImageUrl, getSaleInfo } from '../utils/format';
 import { compressImageFile } from '../utils/imageCompressor';
 import ConfirmModal from '../components/ConfirmModal';
 import ProtectedImage from '../components/ProtectedImage';
 import WatchLabLogo from '../components/WatchLabLogo';
+import LaunchExperience from '../components/LaunchExperience';
 import { useAuth } from '../context/AuthContext';
+
+const DEFAULT_SITE_FORMS = {
+  maintenance: {
+    enabled: false,
+    title: "We'll Be Right Back",
+    message: 'We are currently updating our showroom and collection. Please check back shortly or message us directly for watch inquiries.',
+    eta_text: ''
+  },
+  announcement: {
+    enabled: false,
+    message: '',
+    link_url: '',
+    link_label: '',
+    style: 'maroon'
+  },
+  bulk_discount: {
+    enabled: false,
+    label: 'SALE',
+    discount_type: 'percent',
+    discount_value: 10,
+    scope: 'all',
+    brand: '',
+    condition: '',
+    watch_ids: [],
+    schedule_enabled: false,
+    start_at: '',
+    end_at: ''
+  },
+  launch: {
+    enabled: true,
+    mode: 'countdown_with_preview',
+    launch_at: '2027-01-03T00:00:00+08:00',
+    headline: 'Opening January 3, 2027',
+    subtitle: 'Our curated showroom is almost here. Authentic timepieces, selected for everyday wear in Cebu.',
+    show_opening_effect: true
+  }
+};
+
+function toDateTimeLocalValue(isoString) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromDateTimeLocalValue(localStr) {
+  if (!localStr || !localStr.trim()) return '';
+  const d = new Date(localStr);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
 
 const DEFAULT_MANAGED_BRANDS = ['Seiko', 'Tissot', 'Omega', 'Tag Heuer'];
 const DEFAULT_ABOUT_FORM = {
@@ -197,6 +252,29 @@ export default function AdminDashboardPage() {
   const [passwordError, setPasswordError] = useState(null);
   const [passwordSuccess, setPasswordSuccess] = useState(null);
 
+  // Site Controls State (Maintenance Mode, Announcement Banner, Bulk Discount, Launch Effect)
+  const [maintenanceForm, setMaintenanceForm] = useState(DEFAULT_SITE_FORMS.maintenance);
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
+  const [maintenanceError, setMaintenanceError] = useState(null);
+  const [maintenanceSuccess, setMaintenanceSuccess] = useState(null);
+
+  const [announcementForm, setAnnouncementForm] = useState(DEFAULT_SITE_FORMS.announcement);
+  const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+  const [announcementError, setAnnouncementError] = useState(null);
+  const [announcementSuccess, setAnnouncementSuccess] = useState(null);
+
+  const [discountForm, setDiscountForm] = useState(DEFAULT_SITE_FORMS.bulk_discount);
+  const [savingDiscount, setSavingDiscount] = useState(false);
+  const [discountError, setDiscountError] = useState(null);
+  const [discountSuccess, setDiscountSuccess] = useState(null);
+  const [discountSearch, setDiscountSearch] = useState('');
+
+  const [launchForm, setLaunchForm] = useState(DEFAULT_SITE_FORMS.launch);
+  const [savingLaunch, setSavingLaunch] = useState(false);
+  const [launchError, setLaunchError] = useState(null);
+  const [launchSuccess, setLaunchSuccess] = useState(null);
+  const [previewLaunchOpen, setPreviewLaunchOpen] = useState(false);
+
   const brandOptions = useMemo(() => [...managedBrands, 'Other'], [managedBrands]);
 
   // Close menus on outside click, Escape key, or scroll/resize
@@ -238,12 +316,13 @@ export default function AdminDashboardPage() {
     if (!silent) setLoading(true);
     setLoadError(null);
     try {
-      const [, watchesRes, txRes, brandsRes, aboutRes] = await Promise.all([
+      const [, watchesRes, txRes, brandsRes, aboutRes, siteRes] = await Promise.all([
         fetchAdminStats().catch(() => null),
         fetchWatches(),
         fetchTransactions(),
         fetchManagedBrands().catch(() => null),
-        fetchAboutSettings().catch(() => null)
+        fetchAboutSettings().catch(() => null),
+        fetchSiteSettings({ force: true }).catch(() => null)
       ]);
       if (watchesRes && Array.isArray(watchesRes.watches)) {
         setWatches(watchesRes.watches);
@@ -268,6 +347,32 @@ export default function AdminDashboardPage() {
         setAboutForm(mergedAbout);
         setAboutImagePreview(getImageUrl(mergedAbout.owner_image_url));
         setAboutImageFile(null);
+      }
+      if (siteRes && typeof siteRes === 'object') {
+        if (siteRes.maintenance) {
+          setMaintenanceForm({ ...DEFAULT_SITE_FORMS.maintenance, ...siteRes.maintenance });
+        }
+        if (siteRes.announcement) {
+          setAnnouncementForm({ ...DEFAULT_SITE_FORMS.announcement, ...siteRes.announcement });
+        }
+        if (siteRes.bulk_discount) {
+          setDiscountForm({
+            ...DEFAULT_SITE_FORMS.bulk_discount,
+            ...siteRes.bulk_discount,
+            watch_ids: Array.isArray(siteRes.bulk_discount.watch_ids)
+              ? siteRes.bulk_discount.watch_ids.map(String)
+              : [],
+            start_at: toDateTimeLocalValue(siteRes.bulk_discount.start_at),
+            end_at: toDateTimeLocalValue(siteRes.bulk_discount.end_at)
+          });
+        }
+        if (siteRes.launch) {
+          setLaunchForm({
+            ...DEFAULT_SITE_FORMS.launch,
+            ...siteRes.launch,
+            launch_at: toDateTimeLocalValue(siteRes.launch.launch_at) || toDateTimeLocalValue(DEFAULT_SITE_FORMS.launch.launch_at)
+          });
+        }
       }
     } catch (err) {
       console.error('Error loading dashboard data:', err);
@@ -1332,6 +1437,187 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // Site Control Save Handlers
+  const handleSaveMaintenance = async (e, overrideEnabled = undefined) => {
+    if (e && e.preventDefault) e.preventDefault();
+    setSavingMaintenance(true);
+    setMaintenanceError(null);
+    setMaintenanceSuccess(null);
+    const nextEnabled = overrideEnabled !== undefined ? overrideEnabled : maintenanceForm.enabled;
+    try {
+      const res = await updateMaintenanceSettings({
+        enabled: nextEnabled,
+        title: maintenanceForm.title,
+        message: maintenanceForm.message,
+        eta_text: maintenanceForm.eta_text
+      });
+      if (res && res.maintenance) {
+        setMaintenanceForm({ ...DEFAULT_SITE_FORMS.maintenance, ...res.maintenance });
+      }
+      setMaintenanceSuccess(nextEnabled ? 'Maintenance mode is now ON for visitors.' : 'Maintenance mode is now OFF. Storefront is live.');
+    } catch (err) {
+      setMaintenanceError(err.message || 'Failed to update maintenance mode.');
+    } finally {
+      setSavingMaintenance(false);
+    }
+  };
+
+  const handleSaveAnnouncement = async (e) => {
+    e.preventDefault();
+    setSavingAnnouncement(true);
+    setAnnouncementError(null);
+    setAnnouncementSuccess(null);
+    try {
+      const res = await updateAnnouncementSettings({
+        enabled: announcementForm.enabled,
+        message: announcementForm.message,
+        link_url: announcementForm.link_url,
+        link_label: announcementForm.link_label,
+        style: announcementForm.style
+      });
+      if (res && res.announcement) {
+        setAnnouncementForm({ ...DEFAULT_SITE_FORMS.announcement, ...res.announcement });
+      }
+      setAnnouncementSuccess(announcementForm.enabled ? 'Announcement banner is now live!' : 'Announcement banner saved (currently OFF).');
+    } catch (err) {
+      setAnnouncementError(err.message || 'Failed to save announcement banner.');
+    } finally {
+      setSavingAnnouncement(false);
+    }
+  };
+
+  const handleToggleDiscountWatch = (watchId) => {
+    const idStr = String(watchId).trim();
+    setDiscountForm((prev) => {
+      const exists = prev.watch_ids.includes(idStr);
+      return {
+        ...prev,
+        watch_ids: exists
+          ? prev.watch_ids.filter((id) => id !== idStr)
+          : [...prev.watch_ids, idStr]
+      };
+    });
+  };
+
+  const handleSaveBulkDiscount = async (e) => {
+    e.preventDefault();
+    setSavingDiscount(true);
+    setDiscountError(null);
+    setDiscountSuccess(null);
+    try {
+      const payload = {
+        enabled: discountForm.enabled,
+        label: discountForm.label,
+        discount_type: discountForm.discount_type,
+        discount_value: Number(discountForm.discount_value || 0),
+        scope: discountForm.scope,
+        brand: discountForm.scope === 'brand' ? discountForm.brand : '',
+        condition: discountForm.scope === 'condition' ? discountForm.condition : '',
+        watch_ids: discountForm.scope === 'selected' ? discountForm.watch_ids : [],
+        schedule_enabled: discountForm.schedule_enabled,
+        start_at: discountForm.schedule_enabled ? fromDateTimeLocalValue(discountForm.start_at) : '',
+        end_at: discountForm.schedule_enabled ? fromDateTimeLocalValue(discountForm.end_at) : ''
+      };
+      const res = await updateBulkDiscountSettings(payload);
+      if (res && res.bulk_discount) {
+        setDiscountForm({
+          ...DEFAULT_SITE_FORMS.bulk_discount,
+          ...res.bulk_discount,
+          watch_ids: Array.isArray(res.bulk_discount.watch_ids) ? res.bulk_discount.watch_ids.map(String) : [],
+          start_at: toDateTimeLocalValue(res.bulk_discount.start_at),
+          end_at: toDateTimeLocalValue(res.bulk_discount.end_at)
+        });
+      }
+      await loadData({ silent: true });
+      setDiscountSuccess(discountForm.enabled ? 'Bulk discount saved and synced across your storefront!' : 'Bulk discount turned OFF. Original watch prices are shown.');
+    } catch (err) {
+      setDiscountError(err.message || 'Failed to save bulk discount settings.');
+    } finally {
+      setSavingDiscount(false);
+    }
+  };
+
+  const handleSaveLaunch = async (e) => {
+    e.preventDefault();
+    setSavingLaunch(true);
+    setLaunchError(null);
+    setLaunchSuccess(null);
+    try {
+      const res = await updateLaunchSettings({
+        enabled: launchForm.enabled,
+        mode: launchForm.mode,
+        launch_at: fromDateTimeLocalValue(launchForm.launch_at) || DEFAULT_SITE_FORMS.launch.launch_at,
+        headline: launchForm.headline,
+        subtitle: launchForm.subtitle,
+        show_opening_effect: launchForm.show_opening_effect
+      });
+      if (res && res.launch) {
+        setLaunchForm({
+          ...DEFAULT_SITE_FORMS.launch,
+          ...res.launch,
+          launch_at: toDateTimeLocalValue(res.launch.launch_at) || launchForm.launch_at
+        });
+      }
+      setLaunchSuccess(launchForm.enabled ? 'Launch effect saved and active!' : 'Launch effect turned OFF.');
+    } catch (err) {
+      setLaunchError(err.message || 'Failed to save launch settings.');
+    } finally {
+      setSavingLaunch(false);
+    }
+  };
+
+  // Live bulk discount status + affected preview list
+  const discountStatus = useMemo(() => {
+    if (!discountForm.enabled) return { key: 'off', label: 'Off', tone: 'is-off' };
+    const val = Number(discountForm.discount_value || 0);
+    if (val <= 0) return { key: 'off', label: 'Set value', tone: 'is-off' };
+    if (discountForm.schedule_enabled) {
+      const now = Date.now();
+      const startIso = fromDateTimeLocalValue(discountForm.start_at);
+      const endIso = fromDateTimeLocalValue(discountForm.end_at);
+      if (startIso && now < Date.parse(startIso)) {
+        return { key: 'scheduled', label: 'Scheduled', tone: 'is-warning' };
+      }
+      if (endIso && now > Date.parse(endIso)) {
+        return { key: 'expired', label: 'Expired', tone: 'is-off' };
+      }
+    }
+    return { key: 'active', label: 'Active now', tone: 'is-active' };
+  }, [discountForm]);
+
+  const discountPreviewWatches = useMemo(() => {
+    const val = Number(discountForm.discount_value || 0);
+    return watches
+      .filter((w) => {
+        if (!w) return false;
+        if (discountForm.scope === 'all') return true;
+        if (discountForm.scope === 'brand') {
+          return discountForm.brand && String(w.brand || '').toLowerCase() === discountForm.brand.toLowerCase();
+        }
+        if (discountForm.scope === 'condition') {
+          return discountForm.condition && w.condition === discountForm.condition;
+        }
+        if (discountForm.scope === 'selected') {
+          return discountForm.watch_ids.includes(String(w.id).trim());
+        }
+        return false;
+      })
+      .map((w) => {
+        const basePrice = Number(w.price || 0);
+        const manualOrig = Number(w.original_price);
+        const hasManual = Boolean(w.is_on_sale && Number.isFinite(manualOrig) && manualOrig > basePrice);
+        const orig = hasManual ? manualOrig : basePrice;
+        const discounted = val > 0
+          ? (discountForm.discount_type === 'fixed'
+              ? Math.max(0, Math.round(orig - val))
+              : Math.max(0, Math.round(orig * (1 - Math.min(90, val) / 100))))
+          : orig;
+        const savings = Math.max(0, orig - discounted);
+        const pct = orig > 0 ? Math.max(0, Math.round((savings / orig) * 100)) : 0;
+        return { ...w, previewOrig: orig, previewSale: discounted, previewPct: pct };
+      });
+  }, [watches, discountForm]);
+
   const selectTab = (tab) => {
     setActiveTab(tab);
     setMobileNavOpen(false);
@@ -1416,6 +1702,47 @@ export default function AdminDashboardPage() {
 
           <button
             type="button"
+            className={`admin-nav-item ${activeTab === 'announcement' ? 'active' : ''}`}
+            aria-current={activeTab === 'announcement' ? 'page' : undefined}
+            onClick={() => selectTab('announcement')}
+          >
+            <span>Announcement banner</span>
+          </button>
+
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'discounts' ? 'active' : ''}`}
+            aria-current={activeTab === 'discounts' ? 'page' : undefined}
+            onClick={() => selectTab('discounts')}
+          >
+            <span>Bulk discount</span>
+          </button>
+
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'launch' ? 'active' : ''}`}
+            aria-current={activeTab === 'launch' ? 'page' : undefined}
+            onClick={() => selectTab('launch')}
+          >
+            <span>Launch effect</span>
+          </button>
+
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'maintenance' ? 'active' : ''}`}
+            aria-current={activeTab === 'maintenance' ? 'page' : undefined}
+            onClick={() => selectTab('maintenance')}
+          >
+            <span>
+              Maintenance mode
+              {maintenanceForm.enabled && (
+                <span style={{ marginLeft: '6px', color: '#FDE68A', fontWeight: 800 }}>• ON</span>
+              )}
+            </span>
+          </button>
+
+          <button
+            type="button"
             className={`admin-nav-item ${activeTab === 'password' ? 'active' : ''}`}
             aria-current={activeTab === 'password' ? 'page' : undefined}
             onClick={() => selectTab('password')}
@@ -1458,10 +1785,38 @@ export default function AdminDashboardPage() {
                     ? 'About page'
                     : activeTab === 'contact'
                       ? 'Contact details'
-                      : activeTab === 'password'
-                        ? 'Change password'
-                        : 'Featured transactions'}
+                      : activeTab === 'announcement'
+                        ? 'Announcement banner'
+                        : activeTab === 'discounts'
+                          ? 'Bulk discount'
+                          : activeTab === 'launch'
+                            ? 'Launch effect'
+                            : activeTab === 'maintenance'
+                              ? 'Maintenance mode'
+                              : activeTab === 'password'
+                                ? 'Change password'
+                                : 'Featured transactions'}
             </h1>
+            {activeTab === 'announcement' && (
+              <p className="admin-summary">
+                Show a promo or update bar across the top of your website
+              </p>
+            )}
+            {activeTab === 'discounts' && (
+              <p className="admin-summary">
+                Toggle or schedule storewide discounts without overwriting individual watch prices
+              </p>
+            )}
+            {activeTab === 'launch' && (
+              <p className="admin-summary">
+                Configure your timepiece-themed January 3 launch countdown and opening reveal
+              </p>
+            )}
+            {activeTab === 'maintenance' && (
+              <p className="admin-summary">
+                Temporarily pause public access with a Watch Lab maintenance screen (admins stay signed in)
+              </p>
+            )}
             {activeTab === 'password' && (
               <p className="admin-summary">
                 Update your administrator sign-in password for {admin?.email || 'your admin account'}
@@ -3237,7 +3592,675 @@ export default function AdminDashboardPage() {
             </form>
           </>
         )}
+
+        {/* TAB 7: ANNOUNCEMENT BANNER */}
+        {activeTab === 'announcement' && (
+          <>
+            {announcementError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{announcementError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss announcement error" onClick={() => setAnnouncementError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {announcementSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{announcementSuccess}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss announcement confirmation" onClick={() => setAnnouncementSuccess(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAnnouncement} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div className="admin-switch-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(127, 29, 29, 0.08)', color: 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Megaphone size={19} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                      Show announcement banner
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                      Displays at the very top of every public page
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={announcementForm.enabled}
+                  aria-label="Toggle announcement banner"
+                  className={`admin-switch ${announcementForm.enabled ? 'is-on' : ''}`}
+                  onClick={() => setAnnouncementForm((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                >
+                  <span className="admin-switch-thumb" />
+                </button>
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="announcement-message">Announcement message</label>
+                <input
+                  id="announcement-message"
+                  type="text"
+                  maxLength={220}
+                  placeholder="e.g. Grand Opening Sale — 10% OFF all Seiko watches until Jan 10!"
+                  value={announcementForm.message}
+                  onChange={(e) => setAnnouncementForm((prev) => ({ ...prev, message: e.target.value }))}
+                  className="admin-input"
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="announcement-link-url">Optional link (HTTPS or /path)</label>
+                  <input
+                    id="announcement-link-url"
+                    type="text"
+                    maxLength={300}
+                    placeholder="e.g. /collection"
+                    value={announcementForm.link_url}
+                    onChange={(e) => setAnnouncementForm((prev) => ({ ...prev, link_url: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="announcement-link-label">Optional link text</label>
+                  <input
+                    id="announcement-link-label"
+                    type="text"
+                    maxLength={50}
+                    placeholder="e.g. Shop Now"
+                    value={announcementForm.link_label}
+                    onChange={(e) => setAnnouncementForm((prev) => ({ ...prev, link_label: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="announcement-style">Banner theme</label>
+                  <select
+                    id="announcement-style"
+                    value={announcementForm.style}
+                    onChange={(e) => setAnnouncementForm((prev) => ({ ...prev, style: e.target.value }))}
+                    className="admin-select"
+                  >
+                    <option value="maroon">WatchLab Maroon</option>
+                    <option value="gold">Champagne Gold</option>
+                    <option value="dark">Obsidian Dark</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Live preview */}
+              <div>
+                <div className="admin-label" style={{ marginBottom: '8px' }}>Live preview</div>
+                <div
+                  style={{
+                    borderRadius: '10px',
+                    padding: '10px 16px',
+                    textAlign: 'center',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    color: '#FFFFFF',
+                    background:
+                      announcementForm.style === 'gold'
+                        ? 'linear-gradient(90deg, #92400E 0%, #D97706 50%, #92400E 100%)'
+                        : announcementForm.style === 'dark'
+                          ? 'linear-gradient(90deg, #111111 0%, #261B1C 50%, #111111 100%)'
+                          : 'linear-gradient(90deg, #4A0909 0%, #7F1D1D 50%, #4A0909 100%)'
+                  }}
+                >
+                  {announcementForm.message.trim() || 'Your announcement message will appear here'}
+                  {announcementForm.link_url.trim() && (
+                    <span style={{ marginLeft: '10px', padding: '2px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.2)', fontSize: '0.78rem' }}>
+                      {announcementForm.link_label.trim() || 'Learn more'} →
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <button type="submit" disabled={savingAnnouncement} className="admin-btn admin-btn-primary">
+                  {savingAnnouncement ? 'Saving...' : 'Save banner'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {/* TAB 8: BULK DISCOUNT (SWITCH + SCHEDULE) */}
+        {activeTab === 'discounts' && (
+          <>
+            {discountError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{discountError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss discount error" onClick={() => setDiscountError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {discountSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{discountSuccess}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss discount confirmation" onClick={() => setDiscountSuccess(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveBulkDiscount} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div className="admin-switch-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(127, 29, 29, 0.08)', color: 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Percent size={19} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                        Enable bulk discount
+                      </span>
+                      <span className={`admin-status-pill ${discountStatus.tone}`}>
+                        {discountStatus.label}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                      Applies automatically across your store without modifying original prices
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={discountForm.enabled}
+                  aria-label="Toggle bulk discount"
+                  className={`admin-switch ${discountForm.enabled ? 'is-on' : ''}`}
+                  onClick={() => setDiscountForm((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                >
+                  <span className="admin-switch-thumb" />
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="bulk-label">Promo badge label</label>
+                  <input
+                    id="bulk-label"
+                    type="text"
+                    maxLength={32}
+                    placeholder="e.g. LAUNCH SALE"
+                    value={discountForm.label}
+                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, label: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="bulk-type">Discount type</label>
+                  <select
+                    id="bulk-type"
+                    value={discountForm.discount_type}
+                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, discount_type: e.target.value }))}
+                    className="admin-select"
+                  >
+                    <option value="percent">Percentage (% off)</option>
+                    <option value="fixed">Fixed amount (₱ off)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="bulk-value">
+                    {discountForm.discount_type === 'fixed' ? 'Discount amount (₱)' : 'Discount percent (%)'}
+                  </label>
+                  <input
+                    id="bulk-value"
+                    type="number"
+                    min="0"
+                    max={discountForm.discount_type === 'fixed' ? 10000000 : 90}
+                    step="1"
+                    value={discountForm.discount_value}
+                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, discount_value: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="bulk-scope">Applies to</label>
+                  <select
+                    id="bulk-scope"
+                    value={discountForm.scope}
+                    onChange={(e) => setDiscountForm((prev) => ({ ...prev, scope: e.target.value }))}
+                    className="admin-select"
+                  >
+                    <option value="all">All watches</option>
+                    <option value="brand">Specific brand</option>
+                    <option value="condition">Specific condition</option>
+                    <option value="selected">Selected watches only</option>
+                  </select>
+                </div>
+
+                {discountForm.scope === 'brand' && (
+                  <div>
+                    <label className="admin-label" htmlFor="bulk-brand">Brand</label>
+                    <select
+                      id="bulk-brand"
+                      value={discountForm.brand}
+                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, brand: e.target.value }))}
+                      className="admin-select"
+                    >
+                      <option value="">Select a brand...</option>
+                      {managedBrands.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {discountForm.scope === 'condition' && (
+                  <div>
+                    <label className="admin-label" htmlFor="bulk-condition">Condition</label>
+                    <select
+                      id="bulk-condition"
+                      value={discountForm.condition}
+                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, condition: e.target.value }))}
+                      className="admin-select"
+                    >
+                      <option value="">Select condition...</option>
+                      <option value="Brand New">Brand New</option>
+                      <option value="Pre-Owned">Pre-Owned</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {discountForm.scope === 'selected' && (
+                <div style={{ border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '14px', background: '#FAF9F9' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+                    <div className="admin-label" style={{ marginBottom: 0 }}>
+                      Select watches ({discountForm.watch_ids.length} selected)
+                    </div>
+                    <input
+                      type="search"
+                      placeholder="Filter watches..."
+                      value={discountSearch}
+                      onChange={(e) => setDiscountSearch(e.target.value)}
+                      className="admin-input"
+                      style={{ maxWidth: '240px', minHeight: '36px', padding: '6px 12px' }}
+                    />
+                  </div>
+                  <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
+                    {watches
+                      .filter((w) => {
+                        const q = discountSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return `${w.brand || ''} ${w.name || ''}`.toLowerCase().includes(q);
+                      })
+                      .map((w) => {
+                        const checked = discountForm.watch_ids.includes(String(w.id).trim());
+                        return (
+                          <label
+                            key={w.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '8px 10px',
+                              borderRadius: '8px',
+                              background: checked ? '#FEF2F2' : '#FFFFFF',
+                              border: checked ? '1px solid rgba(127, 29, 29, 0.35)' : '1px solid var(--adm-border)',
+                              fontSize: '0.84rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleToggleDiscountWatch(w.id)}
+                              style={{ accentColor: 'var(--maroon-primary)' }}
+                            />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <strong>{w.brand}</strong> {w.name}
+                            </span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {/* Schedule option */}
+              <div className="admin-switch-row" style={{ flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                    Schedule discount window
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                    Automatically turn this discount on/off between exact dates and times
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={discountForm.schedule_enabled}
+                  aria-label="Toggle discount schedule"
+                  className={`admin-switch ${discountForm.schedule_enabled ? 'is-on' : ''}`}
+                  onClick={() => setDiscountForm((prev) => ({ ...prev, schedule_enabled: !prev.schedule_enabled }))}
+                >
+                  <span className="admin-switch-thumb" />
+                </button>
+              </div>
+
+              {discountForm.schedule_enabled && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                  <div>
+                    <label className="admin-label" htmlFor="bulk-start">Starts at (your local time)</label>
+                    <input
+                      id="bulk-start"
+                      type="datetime-local"
+                      value={discountForm.start_at}
+                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, start_at: e.target.value }))}
+                      className="admin-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="admin-label" htmlFor="bulk-end">Ends at (your local time)</label>
+                    <input
+                      id="bulk-end"
+                      type="datetime-local"
+                      value={discountForm.end_at}
+                      onChange={(e) => setDiscountForm((prev) => ({ ...prev, end_at: e.target.value }))}
+                      className="admin-input"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Affected watches live preview */}
+              <div style={{ border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '14px 16px', background: '#FAF9F9' }}>
+                <div className="admin-label" style={{ marginBottom: '8px' }}>
+                  Preview ({discountPreviewWatches.length} watch{discountPreviewWatches.length === 1 ? '' : 'es'} matched)
+                </div>
+                {discountPreviewWatches.length === 0 ? (
+                  <div style={{ fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No watches match this selection yet.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
+                    {discountPreviewWatches.slice(0, 8).map((pw) => (
+                      <div key={pw.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', fontSize: '0.84rem', flexWrap: 'wrap' }}>
+                        <span style={{ color: 'var(--adm-text)', fontWeight: 600 }}>{pw.brand} {pw.name}</span>
+                        <span className="sale-price-wrap" style={{ gap: '8px' }}>
+                          <span className="price-original" style={{ fontSize: '0.78rem' }}>{formatPrice(pw.previewOrig)}</span>
+                          <span className="price-sale">{formatPrice(pw.previewSale)}</span>
+                          {pw.previewPct > 0 && <span className="badge-sale">-{pw.previewPct}%</span>}
+                        </span>
+                      </div>
+                    ))}
+                    {discountPreviewWatches.length > 8 && (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--adm-muted)' }}>
+                        ...and {discountPreviewWatches.length - 8} more watch(es)
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <button type="submit" disabled={savingDiscount} className="admin-btn admin-btn-primary">
+                  {savingDiscount ? 'Saving...' : 'Save bulk discount'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {/* TAB 9: LAUNCH EFFECT (JANUARY 3 TIMEPIECE COUNTDOWN & REVEAL) */}
+        {activeTab === 'launch' && (
+          <>
+            {launchError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{launchError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss launch error" onClick={() => setLaunchError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {launchSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{launchSuccess}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss launch confirmation" onClick={() => setLaunchSuccess(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveLaunch} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div className="admin-switch-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(127, 29, 29, 0.08)', color: 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Clock size={19} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                      Enable timepiece launch effect
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                      Shows the countdown before launch and the dial opening reveal once launched
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={launchForm.enabled}
+                  aria-label="Toggle launch effect"
+                  className={`admin-switch ${launchForm.enabled ? 'is-on' : ''}`}
+                  onClick={() => setLaunchForm((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                >
+                  <span className="admin-switch-thumb" />
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                <div>
+                  <label className="admin-label" htmlFor="launch-date">Launch date &amp; time</label>
+                  <input
+                    id="launch-date"
+                    type="datetime-local"
+                    value={launchForm.launch_at}
+                    onChange={(e) => setLaunchForm((prev) => ({ ...prev, launch_at: e.target.value }))}
+                    className="admin-input"
+                  />
+                </div>
+                <div>
+                  <label className="admin-label" htmlFor="launch-mode">Launch mode</label>
+                  <select
+                    id="launch-mode"
+                    value={launchForm.mode}
+                    onChange={(e) => setLaunchForm((prev) => ({ ...prev, mode: e.target.value }))}
+                    className="admin-select"
+                  >
+                    <option value="countdown_with_preview">Countdown + Enter Showroom button</option>
+                    <option value="strict_lock">Strict Countdown Lock until launch</option>
+                    <option value="reveal_only">Opening Reveal Animation Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="launch-headline">Headline</label>
+                <input
+                  id="launch-headline"
+                  type="text"
+                  maxLength={100}
+                  value={launchForm.headline}
+                  onChange={(e) => setLaunchForm((prev) => ({ ...prev, headline: e.target.value }))}
+                  className="admin-input"
+                />
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="launch-subtitle">Subtitle</label>
+                <textarea
+                  id="launch-subtitle"
+                  rows={3}
+                  maxLength={300}
+                  value={launchForm.subtitle}
+                  onChange={(e) => setLaunchForm((prev) => ({ ...prev, subtitle: e.target.value }))}
+                  className="admin-textarea"
+                />
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-secondary"
+                  onClick={() => setPreviewLaunchOpen(true)}
+                >
+                  <Eye size={16} aria-hidden="true" />
+                  <span>Preview launch effect</span>
+                </button>
+                <button type="submit" disabled={savingLaunch} className="admin-btn admin-btn-primary">
+                  {savingLaunch ? 'Saving...' : 'Save launch settings'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {/* TAB 10: MAINTENANCE MODE */}
+        {activeTab === 'maintenance' && (
+          <>
+            {maintenanceError && (
+              <div className="admin-alert" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <span>{maintenanceError}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss maintenance error" onClick={() => setMaintenanceError(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {maintenanceSuccess && (
+              <div className="admin-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>{maintenanceSuccess}</span>
+                </div>
+                <button type="button" className="admin-btn-icon" aria-label="Dismiss maintenance confirmation" onClick={() => setMaintenanceSuccess(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveMaintenance} className="admin-card" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div className="admin-switch-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: maintenanceForm.enabled ? '#FEF3C7' : 'rgba(127, 29, 29, 0.08)', color: maintenanceForm.enabled ? '#92400E' : 'var(--maroon-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Wrench size={19} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text)' }}>
+                        Maintenance mode
+                      </span>
+                      <span className={`admin-status-pill ${maintenanceForm.enabled ? 'is-warning' : 'is-active'}`}>
+                        {maintenanceForm.enabled ? 'ON — Visitors see maintenance page' : 'OFF — Storefront is live'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--adm-muted)' }}>
+                      Signed-in admins and the secret admin portal always remain accessible
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={maintenanceForm.enabled}
+                  aria-label="Toggle maintenance mode"
+                  disabled={savingMaintenance}
+                  className={`admin-switch ${maintenanceForm.enabled ? 'is-on' : ''}`}
+                  onClick={() => handleSaveMaintenance(null, !maintenanceForm.enabled)}
+                >
+                  <span className="admin-switch-thumb" />
+                </button>
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="maintenance-title">Maintenance heading</label>
+                <input
+                  id="maintenance-title"
+                  type="text"
+                  maxLength={100}
+                  value={maintenanceForm.title}
+                  onChange={(e) => setMaintenanceForm((prev) => ({ ...prev, title: e.target.value }))}
+                  className="admin-input"
+                />
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="maintenance-message">Message shown to visitors</label>
+                <textarea
+                  id="maintenance-message"
+                  rows={3}
+                  maxLength={500}
+                  value={maintenanceForm.message}
+                  onChange={(e) => setMaintenanceForm((prev) => ({ ...prev, message: e.target.value }))}
+                  className="admin-textarea"
+                />
+              </div>
+
+              <div>
+                <label className="admin-label" htmlFor="maintenance-eta">Optional return note / ETA</label>
+                <input
+                  id="maintenance-eta"
+                  type="text"
+                  maxLength={100}
+                  placeholder="e.g. Back online at 9:00 PM"
+                  value={maintenanceForm.eta_text}
+                  onChange={(e) => setMaintenanceForm((prev) => ({ ...prev, eta_text: e.target.value }))}
+                  className="admin-input"
+                />
+              </div>
+
+              <div className="admin-modal-footer" style={{ marginTop: 0 }}>
+                <button type="submit" disabled={savingMaintenance} className="admin-btn admin-btn-primary">
+                  {savingMaintenance ? 'Saving...' : 'Save maintenance settings'}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </main>
+
+      {previewLaunchOpen && (
+        <LaunchExperience
+          launch={{
+            ...launchForm,
+            launch_at: fromDateTimeLocalValue(launchForm.launch_at) || DEFAULT_SITE_FORMS.launch.launch_at
+          }}
+          forcePreview
+          onPreviewDone={() => setPreviewLaunchOpen(false)}
+        />
+      )}
 
       {/* Confirm Modals */}
       <ConfirmModal

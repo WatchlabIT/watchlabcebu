@@ -1,9 +1,13 @@
-import React from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import FloatingAiAgent from './components/FloatingAiAgent';
+import AnnouncementBanner from './components/AnnouncementBanner';
+import MaintenanceScreen from './components/MaintenanceScreen';
+import LaunchExperience from './components/LaunchExperience';
+import { fetchSiteSettings, fetchAboutSettings } from './utils/api';
 
 import HomePage from './pages/HomePage';
 import CollectionPage from './pages/CollectionPage';
@@ -49,15 +53,75 @@ function ProtectedAdminRoute({ children }) {
 
 function AppLayout() {
   const location = useLocation();
+  const { isAuthenticated } = useAuth();
   const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
   const hidePublicChrome =
     cleanPath === '/admin/dashboard' ||
     cleanPath === '/portal' ||
     cleanPath === '/watchlab-portal-bea-cebu-access-x99';
 
+  const [siteSettings, setSiteSettings] = useState(null);
+  const [aboutSettings, setAboutSettings] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSiteControls() {
+      try {
+        const [siteRes, aboutRes] = await Promise.all([
+          fetchSiteSettings({ force: true }).catch(() => null),
+          fetchAboutSettings().catch(() => null)
+        ]);
+        if (!active) return;
+        if (siteRes) setSiteSettings(siteRes);
+        if (aboutRes && aboutRes.about) setAboutSettings(aboutRes.about);
+      } catch {
+        // Ignore transient site-settings fetch failures
+      }
+    }
+    loadSiteControls();
+    return () => { active = false; };
+  }, [cleanPath]);
+
+  const maintenanceActive = Boolean(siteSettings?.maintenance?.enabled);
+  const showMaintenancePage = !hidePublicChrome && maintenanceActive && !isAuthenticated;
+  const showLaunchExperience =
+    !hidePublicChrome &&
+    !showMaintenancePage &&
+    !isAuthenticated &&
+    Boolean(siteSettings?.launch?.enabled);
+
+  if (showMaintenancePage) {
+    return <MaintenanceScreen maintenance={siteSettings.maintenance} about={aboutSettings} />;
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <ScrollToTop />
+      {showLaunchExperience && (
+        <LaunchExperience
+          launch={siteSettings.launch}
+          serverTime={siteSettings.server_time}
+        />
+      )}
+      {!hidePublicChrome && maintenanceActive && isAuthenticated && (
+        <div
+          style={{
+            background: '#FEF3C7',
+            borderBottom: '1px solid #F59E0B',
+            color: '#78350F',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            textAlign: 'center',
+            padding: '7px 16px'
+          }}
+        >
+          Maintenance mode is ON — only signed-in admins can browse the site right now.{' '}
+          <Link to="/admin/dashboard" style={{ color: '#92400E', textDecoration: 'underline' }}>
+            Manage in Admin
+          </Link>
+        </div>
+      )}
+      {!hidePublicChrome && <AnnouncementBanner announcement={siteSettings?.announcement} />}
       {!hidePublicChrome && <Navbar />}
 
       <main style={{ flexGrow: 1 }}>

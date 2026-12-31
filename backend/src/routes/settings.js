@@ -8,9 +8,10 @@ const {
   ALLOWED_IMAGE_EXT_RE,
   isSafeImageUrl,
   hasValidImageMagicBytes,
-  parseBoundedString
+  parseBoundedString,
+  parseBoundedNumber
 } = require('../utils/security');
-const { serializeAbout, resolveAboutImageRef } = require('../utils/media');
+const { serializeAbout, resolveAboutImageRef, isBulkDiscountActive } = require('../utils/media');
 
 const router = express.Router();
 
@@ -230,6 +231,239 @@ router.put('/settings/about', requireAdminAuth, csrfOriginCheck, upload.single('
   } catch (err) {
     console.error('Error updating about content:', err.message);
     return res.status(500).json({ error: 'Failed to update About page details.' });
+  }
+});
+
+function parseOptionalIsoDate(raw) {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'string') return { ok: false, value: '' };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return { ok: false, value: '' };
+  return { ok: true, value: new Date(ms).toISOString() };
+}
+
+function parseOptionalLink(raw, maxLen = 300) {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'string') return { ok: false, value: '' };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  if (trimmed.length > maxLen) return { ok: false, value: '' };
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('..')) {
+    return { ok: true, value: trimmed };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return { ok: false, value: '' };
+    return { ok: true, value: parsed.toString() };
+  } catch {
+    return { ok: false, value: '' };
+  }
+}
+
+function buildPublicSiteResponse(site) {
+  const nowMs = Date.now();
+  return {
+    ...site,
+    bulk_discount: {
+      ...site.bulk_discount,
+      is_active: isBulkDiscountActive(site.bulk_discount, nowMs)
+    },
+    server_time: new Date(nowMs).toISOString()
+  };
+}
+
+// GET /api/settings/site - Public site controls (maintenance, announcement, bulk discount status, launch)
+router.get('/settings/site', (req, res) => {
+  try {
+    const site = dbOps.getSiteSettings();
+    return res.json(buildPublicSiteResponse(site));
+  } catch (err) {
+    console.error('Error fetching site settings:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch site settings.' });
+  }
+});
+
+// PUT /api/settings/maintenance - Admin toggle/update maintenance mode
+router.put('/settings/maintenance', requireAdminAuth, csrfOriginCheck, (req, res) => {
+  try {
+    const enabled = req.body?.enabled === true;
+    const titleRes = parseBoundedString(req.body?.title, { maxLen: 100 });
+    const messageRes = parseBoundedString(req.body?.message, { maxLen: 500 });
+    const etaRes = parseBoundedString(req.body?.eta_text, { maxLen: 100 });
+
+    if (!titleRes.ok || !messageRes.ok || !etaRes.ok) {
+      return res.status(400).json({ error: 'One or more maintenance fields are invalid or too long.' });
+    }
+
+    const updated = dbOps.updateSiteSection('maintenance', {
+      enabled,
+      ...(titleRes.value !== undefined ? { title: titleRes.value || "We'll Be Right Back" } : {}),
+      ...(messageRes.value !== undefined ? { message: messageRes.value } : {}),
+      ...(etaRes.value !== undefined ? { eta_text: etaRes.value } : {})
+    });
+
+    return res.json({
+      message: enabled ? 'Maintenance mode enabled.' : 'Maintenance mode disabled.',
+      ...buildPublicSiteResponse(updated)
+    });
+  } catch (err) {
+    console.error('Error updating maintenance mode:', err.message);
+    return res.status(500).json({ error: 'Failed to update maintenance mode.' });
+  }
+});
+
+// PUT /api/settings/announcement - Admin update announcement banner
+router.put('/settings/announcement', requireAdminAuth, csrfOriginCheck, (req, res) => {
+  try {
+    const enabled = req.body?.enabled === true;
+    const messageRes = parseBoundedString(req.body?.message, { maxLen: 220 });
+    const linkLabelRes = parseBoundedString(req.body?.link_label, { maxLen: 50 });
+    const linkUrlRes = parseOptionalLink(req.body?.link_url);
+    const allowedStyles = new Set(['maroon', 'gold', 'dark']);
+    const style = allowedStyles.has(req.body?.style) ? req.body.style : 'maroon';
+
+    if (!messageRes.ok || !linkLabelRes.ok) {
+      return res.status(400).json({ error: 'Announcement text or link label is too long.' });
+    }
+    if (!linkUrlRes.ok) {
+      return res.status(400).json({ error: 'Link URL must start with https:// or be an internal path like /collection.' });
+    }
+    if (enabled && !(messageRes.value && messageRes.value.trim())) {
+      return res.status(400).json({ error: 'Please enter an announcement message before turning the banner on.' });
+    }
+
+    const updated = dbOps.updateSiteSection('announcement', {
+      enabled,
+      ...(messageRes.value !== undefined ? { message: messageRes.value } : {}),
+      ...(linkUrlRes.value !== undefined ? { link_url: linkUrlRes.value } : {}),
+      ...(linkLabelRes.value !== undefined ? { link_label: linkLabelRes.value } : {}),
+      style
+    });
+
+    return res.json({
+      message: enabled ? 'Announcement banner enabled.' : 'Announcement banner updated.',
+      ...buildPublicSiteResponse(updated)
+    });
+  } catch (err) {
+    console.error('Error updating announcement banner:', err.message);
+    return res.status(500).json({ error: 'Failed to update announcement banner.' });
+  }
+});
+
+// PUT /api/settings/bulk-discount - Admin configure bulk discount switch & schedule
+router.put('/settings/bulk-discount', requireAdminAuth, csrfOriginCheck, (req, res) => {
+  try {
+    const existingBulk = dbOps.getSiteSettings().bulk_discount;
+    const enabled = req.body?.enabled === true;
+    const labelRes = parseBoundedString(req.body?.label, { maxLen: 32 });
+    const discountType = req.body?.discount_type !== undefined
+      ? (req.body.discount_type === 'fixed' ? 'fixed' : 'percent')
+      : (existingBulk.discount_type === 'fixed' ? 'fixed' : 'percent');
+    const maxVal = discountType === 'percent' ? 90 : 10000000;
+    const valRes = parseBoundedNumber(req.body?.discount_value, { min: 0, max: maxVal });
+    const allowedScopes = new Set(['all', 'brand', 'condition', 'selected']);
+    const scope = allowedScopes.has(req.body?.scope) ? req.body.scope : 'all';
+    const brandRes = parseBoundedString(req.body?.brand, { maxLen: 60 });
+    const allowedConditions = new Set(['', 'Brand New', 'Pre-Owned']);
+    const condition = allowedConditions.has(req.body?.condition) ? req.body.condition : '';
+    const scheduleEnabled = req.body?.schedule_enabled === true;
+    const startRes = parseOptionalIsoDate(req.body?.start_at);
+    const endRes = parseOptionalIsoDate(req.body?.end_at);
+
+    if (!labelRes.ok || !brandRes.ok) {
+      return res.status(400).json({ error: 'Invalid discount label or brand.' });
+    }
+    if (!valRes.ok) {
+      return res.status(400).json({
+        error: discountType === 'percent'
+          ? 'Percentage discount must be between 1% and 90%.'
+          : 'Fixed discount amount must be valid.'
+      });
+    }
+    if (enabled && (!valRes.value || valRes.value <= 0)) {
+      return res.status(400).json({ error: 'Please enter a discount value greater than 0.' });
+    }
+    if (!startRes.ok || !endRes.ok) {
+      return res.status(400).json({ error: 'Invalid schedule start or end date.' });
+    }
+    if (scheduleEnabled && startRes.value && endRes.value && Date.parse(endRes.value) <= Date.parse(startRes.value)) {
+      return res.status(400).json({ error: 'Schedule end date must be after the start date.' });
+    }
+
+    let watchIds = [];
+    if (Array.isArray(req.body?.watch_ids)) {
+      watchIds = req.body.watch_ids
+        .slice(0, 200)
+        .map((id) => String(id).trim())
+        .filter((id) => /^[A-Za-z0-9_-]{1,32}$/.test(id));
+    }
+    if (enabled && scope === 'brand' && !(brandRes.value && brandRes.value.trim())) {
+      return res.status(400).json({ error: 'Please select a brand for this bulk discount.' });
+    }
+    if (enabled && scope === 'condition' && !condition) {
+      return res.status(400).json({ error: 'Please select a condition for this bulk discount.' });
+    }
+    if (enabled && scope === 'selected' && watchIds.length === 0) {
+      return res.status(400).json({ error: 'Please pick at least one watch for this bulk discount.' });
+    }
+
+    const updated = dbOps.updateSiteSection('bulk_discount', {
+      enabled,
+      label: (labelRes.value && labelRes.value.trim()) ? labelRes.value.trim().toUpperCase() : 'SALE',
+      discount_type: discountType,
+      discount_value: valRes.value ?? 0,
+      scope,
+      brand: scope === 'brand' ? (brandRes.value || '') : '',
+      condition: scope === 'condition' ? condition : '',
+      watch_ids: scope === 'selected' ? watchIds : [],
+      schedule_enabled: scheduleEnabled,
+      start_at: scheduleEnabled ? (startRes.value || '') : '',
+      end_at: scheduleEnabled ? (endRes.value || '') : ''
+    });
+
+    return res.json({
+      message: 'Bulk discount settings saved.',
+      ...buildPublicSiteResponse(updated)
+    });
+  } catch (err) {
+    console.error('Error updating bulk discount:', err.message);
+    return res.status(500).json({ error: 'Failed to update bulk discount settings.' });
+  }
+});
+
+// PUT /api/settings/launch - Admin configure January 3 timepiece launch effect
+router.put('/settings/launch', requireAdminAuth, csrfOriginCheck, (req, res) => {
+  try {
+    const enabled = req.body?.enabled === true;
+    const allowedModes = new Set(['countdown_with_preview', 'strict_lock', 'reveal_only']);
+    const mode = allowedModes.has(req.body?.mode) ? req.body.mode : 'countdown_with_preview';
+    const launchAtRes = parseOptionalIsoDate(req.body?.launch_at);
+    const headlineRes = parseBoundedString(req.body?.headline, { maxLen: 100 });
+    const subtitleRes = parseBoundedString(req.body?.subtitle, { maxLen: 300 });
+    const showOpeningEffect = req.body?.show_opening_effect !== false;
+
+    if (!launchAtRes.ok || !headlineRes.ok || !subtitleRes.ok) {
+      return res.status(400).json({ error: 'One or more launch settings are invalid.' });
+    }
+
+    const updated = dbOps.updateSiteSection('launch', {
+      enabled,
+      mode,
+      ...(launchAtRes.value !== undefined && launchAtRes.value !== '' ? { launch_at: launchAtRes.value } : {}),
+      ...(headlineRes.value !== undefined ? { headline: headlineRes.value || 'Opening January 3, 2027' } : {}),
+      ...(subtitleRes.value !== undefined ? { subtitle: subtitleRes.value } : {}),
+      show_opening_effect: showOpeningEffect
+    });
+
+    return res.json({
+      message: 'Launch settings saved.',
+      ...buildPublicSiteResponse(updated)
+    });
+  } catch (err) {
+    console.error('Error updating launch settings:', err.message);
+    return res.status(500).json({ error: 'Failed to update launch settings.' });
   }
 });
 

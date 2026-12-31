@@ -15,7 +15,9 @@ const apiCache = {
   about: null,
   aboutTime: 0,
   transactions: null,
-  transactionsTime: 0
+  transactionsTime: 0,
+  site: null,
+  siteTime: 0
 };
 
 const inflightRequests = {};
@@ -32,6 +34,8 @@ export function clearApiCache() {
   apiCache.aboutTime = 0;
   apiCache.transactions = null;
   apiCache.transactionsTime = 0;
+  apiCache.site = null;
+  apiCache.siteTime = 0;
 }
 
 export function getCachedDashboardData() {
@@ -396,4 +400,63 @@ export async function updateAboutSettings(formData) {
   });
 
   return await parseJsonResponse(res, 'Failed to update About page details.');
+}
+
+// Site Controls API Helpers (Maintenance, Announcement, Bulk Discount, Launch Effect)
+export async function fetchSiteSettings({ force = false } = {}) {
+  if (!force && apiCache.site && (Date.now() - apiCache.siteTime < CACHE_TTL)) {
+    return apiCache.site;
+  }
+
+  const data = await dedupedFetch('site_settings', async () => {
+    const res = await apiFetch(`${API_BASE}/settings/site`);
+    return await parseJsonResponse(res, 'Failed to fetch site settings.');
+  });
+
+  if (data && typeof data === 'object') {
+    apiCache.site = data;
+    apiCache.siteTime = Date.now();
+  }
+
+  return data;
+}
+
+export async function updateMaintenanceSettings(payload) {
+  clearApiCache();
+  const res = await apiFetch(`${API_BASE}/settings/maintenance`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return await parseJsonResponse(res, 'Failed to update maintenance mode.');
+}
+
+export async function updateAnnouncementSettings(payload) {
+  clearApiCache();
+  const res = await apiFetch(`${API_BASE}/settings/announcement`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return await parseJsonResponse(res, 'Failed to update announcement banner.');
+}
+
+export async function updateBulkDiscountSettings(payload) {
+  clearApiCache();
+  const res = await apiFetch(`${API_BASE}/settings/bulk-discount`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return await parseJsonResponse(res, 'Failed to update bulk discount settings.');
+}
+
+export async function updateLaunchSettings(payload) {
+  clearApiCache();
+  const res = await apiFetch(`${API_BASE}/settings/launch`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return await parseJsonResponse(res, 'Failed to update launch settings.');
 }

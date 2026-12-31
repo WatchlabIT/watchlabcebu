@@ -1,6 +1,6 @@
 const express = require('express');
 const dbOps = require('../db');
-const { serializeWatch } = require('../utils/media');
+const { serializeWatchWithBulk } = require('../utils/media');
 
 const router = express.Router();
 
@@ -96,7 +96,8 @@ router.get('/share/watch/:id', async (req, res) => {
 </html>`);
     }
 
-    const watch = serializeWatch(watchRaw);
+    const bulkDiscount = dbOps.getSiteSettings().bulk_discount;
+    const watch = serializeWatchWithBulk(watchRaw, bulkDiscount);
     const watchUrl = `${siteOrigin}/watch/${encodeURIComponent(watch.id)}`;
     const imageUrl = buildAbsoluteImageUrl(watch.image_url, siteOrigin);
 
@@ -106,16 +107,19 @@ router.get('/share/watch/:id', async (req, res) => {
       ? `${brand} ${name}`
       : name;
 
-    const priceNum = Number(watch.price);
-    const origNum = Number(watch.original_price);
-    const isSale = Boolean(watch.is_on_sale && Number.isFinite(origNum) && origNum > priceNum && priceNum >= 0);
-    const priceText = formatPhp(watch.price);
-    const discountPct = isSale && origNum > 0
-      ? Math.max(1, Math.round(((origNum - priceNum) / origNum) * 100))
-      : 0;
+    const bulk = watch.bulk_discount && watch.bulk_discount.active ? watch.bulk_discount : null;
+    const basePriceNum = Number(watch.price);
+    const priceNum = bulk ? Number(bulk.sale_price) : basePriceNum;
+    const origNum = bulk ? Number(bulk.original_price) : Number(watch.original_price);
+    const isSale = Boolean(bulk || (watch.is_on_sale && Number.isFinite(origNum) && origNum > priceNum && priceNum >= 0));
+    const priceText = formatPhp(priceNum);
+    const discountPct = bulk
+      ? bulk.discount_percent
+      : (isSale && origNum > 0 ? Math.max(1, Math.round(((origNum - priceNum) / origNum) * 100)) : 0);
+    const saleBadgeLabel = bulk ? cleanSingleLine(bulk.label, 32) || 'SALE' : 'SALE';
 
     const ogTitle = isSale
-      ? `${fullName} — ${priceText} (SALE -${discountPct}%)`
+      ? `${fullName} — ${priceText} (${saleBadgeLabel} -${discountPct}%)`
       : `${fullName} — ${priceText}`;
 
     const stockNum = Number(watch.stock);

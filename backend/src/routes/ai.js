@@ -1,6 +1,7 @@
 const express = require('express');
 const dbOps = require('../db');
 const { getClientIp, verifyTurnstileToken } = require('../utils/security');
+const { computeBulkDiscountForWatch, isBulkDiscountActive } = require('../utils/media');
 
 const router = express.Router();
 
@@ -37,7 +38,7 @@ function formatPhp(price) {
   return '₱' + num.toLocaleString('en-PH', { maximumFractionDigits: 0 });
 }
 
-function buildServerSystemInstruction(watches = [], brands = [], about = {}, transactions = []) {
+function buildServerSystemInstruction(watches = [], brands = [], about = {}, transactions = [], siteSettings = {}) {
   const aboutHeading = sanitizePromptField(about?.title, 120);
   const ownerName = sanitizePromptField(about?.owner_name, 80);
   const ownerBadge = sanitizePromptField(about?.owner_badge, 60);
@@ -61,7 +62,12 @@ function buildServerSystemInstruction(watches = [], brands = [], about = {}, tra
   const inStockListings = watches.filter((w) => Number(w?.stock) > 0).length;
   const totalInStockUnits = watches.reduce((sum, w) => sum + (Number(w?.stock) > 0 ? Number(w.stock) : 0), 0);
   const soldOutListings = watches.filter((w) => !(Number(w?.stock) > 0)).length;
-  const onSaleCount = watches.filter((w) => Boolean(w?.is_on_sale && Number(w?.original_price) > Number(w?.price))).length;
+  const bulkDiscount = siteSettings?.bulk_discount || null;
+  const bulkActive = isBulkDiscountActive(bulkDiscount);
+  const onSaleCount = watches.filter((w) => {
+    const bulk = computeBulkDiscountForWatch(w, bulkDiscount);
+    return Boolean(bulk || (w?.is_on_sale && Number(w?.original_price) > Number(w?.price)));
+  }).length;
 
   // Exact server-computed transaction counts from database
   const allTx = Array.isArray(transactions) ? transactions : [];
@@ -109,13 +115,18 @@ function buildServerSystemInstruction(watches = [], brands = [], about = {}, tra
     const stockText = Number.isFinite(stockNum) && stockNum > 0
       ? `IN STOCK (${stockNum} available)`
       : 'SOLD OUT (0 available)';
-    const isSale = Boolean(w.is_on_sale && Number(w.original_price) > Number(w.price));
-    const discountPct = isSale
-      ? Math.max(1, Math.round(((Number(w.original_price) - Number(w.price)) / Number(w.original_price)) * 100))
-      : 0;
+    const bulk = computeBulkDiscountForWatch(w, bulkDiscount);
+    const isManualSale = Boolean(w.is_on_sale && Number(w.original_price) > Number(w.price));
+    const isSale = Boolean(bulk || isManualSale);
+    const displayPrice = bulk ? bulk.sale_price : Number(w.price);
+    const displayOrig = bulk ? bulk.original_price : Number(w.original_price);
+    const discountPct = bulk
+      ? bulk.discount_percent
+      : (isManualSale ? Math.max(1, Math.round(((displayOrig - displayPrice) / displayOrig) * 100)) : 0);
+    const saleTag = bulk ? sanitizePromptField(bulk.label, 32) || 'SALE' : 'ON SALE';
     const priceText = isSale
-      ? `${formatPhp(w.price)} (ON SALE, original price ${formatPhp(w.original_price)}, -${discountPct}%)`
-      : formatPhp(w.price);
+      ? `${formatPhp(displayPrice)} (${saleTag}, original price ${formatPhp(displayOrig)}, -${discountPct}%)`
+      : formatPhp(displayPrice);
     const featuredTag = w.is_featured === true || w.is_featured === 'true' || w.is_featured === 1
       ? ' | HOMEPAGE FEATURED'
       : '';
@@ -156,7 +167,7 @@ STORE DETAILS:
 - Highlights: ${highlights.length > 0 ? highlights.join(' | ') : 'Not specified'}
 - Location: ${locationText || 'Not specified'}
 - Delivery & Shipping Options: ${deliveryOptions.length > 0 ? deliveryOptions.join(' | ') : 'Not specified'}
-- Meetup / Schedule Note: ${scheduleNote || 'Not specified'}
+- Meetup / Schedule Note: ${scheduleNote || 'Not specified'}${siteSettings?.announcement?.enabled && siteSettings.announcement.message ? `\n- Current Store Announcement: ${sanitizePromptField(siteSettings.announcement.message, 220)}` : ''}${bulkActive ? `\n- Active Promo: ${sanitizePromptField(bulkDiscount.label, 32) || 'SALE'} (${bulkDiscount.discount_type === 'fixed' ? `${formatPhp(bulkDiscount.discount_value)} off` : `${bulkDiscount.discount_value}% off`})` : ''}
 
 OWNER DETAILS:
 - Owner Name: ${ownerName || 'Not specified (say "the owner")'}
@@ -256,7 +267,8 @@ router.post('/ai/chat', async (req, res) => {
     ]);
     const brands = dbOps.getDbBrandsOnly();
     const about = dbOps.getDbAboutOnly();
-    const systemInstruction = buildServerSystemInstruction(watches, brands, about, transactions);
+    const siteSettings = dbOps.getSiteSettings();
+    const systemInstruction = buildServerSystemInstruction(watches, brands, about, transactions, siteSettings);
 
     const formattedMessages = [
       { role: 'system', content: systemInstruction },

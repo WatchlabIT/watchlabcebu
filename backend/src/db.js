@@ -38,6 +38,44 @@ const DEFAULT_ABOUT = {
   updated_at: null
 };
 
+const DEFAULT_SITE_SETTINGS = {
+  maintenance: {
+    enabled: false,
+    title: "We'll Be Right Back",
+    message: 'We are currently updating our showroom and collection. Please check back shortly or message us directly for watch inquiries.',
+    eta_text: ''
+  },
+  announcement: {
+    enabled: false,
+    message: '',
+    link_url: '',
+    link_label: '',
+    style: 'maroon' // 'maroon' | 'gold' | 'dark'
+  },
+  bulk_discount: {
+    enabled: false,
+    label: 'SALE',
+    discount_type: 'percent', // 'percent' | 'fixed'
+    discount_value: 0,
+    scope: 'all', // 'all' | 'brand' | 'condition' | 'selected'
+    brand: '',
+    condition: '',
+    watch_ids: [],
+    schedule_enabled: false,
+    start_at: '',
+    end_at: ''
+  },
+  launch: {
+    enabled: true,
+    mode: 'countdown_with_preview', // 'countdown_with_preview' | 'strict_lock' | 'reveal_only'
+    launch_at: '2027-01-03T00:00:00+08:00',
+    headline: 'Opening January 3, 2027',
+    subtitle: 'Our curated showroom is almost here. Authentic timepieces, selected for everyday wear in Cebu.',
+    show_opening_effect: true
+  },
+  updated_at: null
+};
+
 // In-memory cache
 let memoryDb = null;
 
@@ -547,6 +585,55 @@ const dbOps = {
     db.settings.about = nextAbout;
     saveDatabase(db);
     return nextAbout;
+  },
+
+  // Site Controls: Maintenance Mode, Announcement Banner, Bulk Discount, Launch Effect
+  getSiteSettings: () => {
+    const db = loadDatabase();
+    const saved = db.settings?.site && typeof db.settings.site === 'object' ? db.settings.site : {};
+    return {
+      maintenance: {
+        ...DEFAULT_SITE_SETTINGS.maintenance,
+        ...(saved.maintenance && typeof saved.maintenance === 'object' ? saved.maintenance : {})
+      },
+      announcement: {
+        ...DEFAULT_SITE_SETTINGS.announcement,
+        ...(saved.announcement && typeof saved.announcement === 'object' ? saved.announcement : {})
+      },
+      bulk_discount: {
+        ...DEFAULT_SITE_SETTINGS.bulk_discount,
+        ...(saved.bulk_discount && typeof saved.bulk_discount === 'object' ? saved.bulk_discount : {}),
+        watch_ids: Array.isArray(saved.bulk_discount?.watch_ids)
+          ? saved.bulk_discount.watch_ids.map((v) => String(v).trim()).filter(Boolean)
+          : []
+      },
+      launch: {
+        ...DEFAULT_SITE_SETTINGS.launch,
+        ...(saved.launch && typeof saved.launch === 'object' ? saved.launch : {})
+      },
+      updated_at: saved.updated_at || null
+    };
+  },
+
+  updateSiteSection: (section, updates) => {
+    const allowedSections = new Set(['maintenance', 'announcement', 'bulk_discount', 'launch']);
+    if (!allowedSections.has(section)) {
+      throw new Error(`Invalid site settings section: ${section}`);
+    }
+    const db = loadDatabase();
+    if (!db.settings) db.settings = {};
+    const current = dbOps.getSiteSettings();
+    const nextSite = {
+      ...current,
+      [section]: {
+        ...current[section],
+        ...updates
+      },
+      updated_at: new Date().toISOString()
+    };
+    db.settings.site = nextSite;
+    saveDatabase(db);
+    return nextSite;
   },
 
   // Transactions CRUD

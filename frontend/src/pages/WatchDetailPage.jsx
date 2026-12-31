@@ -269,7 +269,7 @@ export default function WatchDetailPage() {
                 </span>
                 {sale.isOnSale && (
                   <span className="badge-sale" style={{ fontSize: '0.75rem', padding: '4px 10px' }}>
-                    SALE • SAVE {formatPrice(sale.savings)} ({sale.discountPercent}% OFF)
+                    {sale.label || 'SALE'} • SAVE {formatPrice(sale.savings)} ({sale.discountPercent}% OFF)
                   </span>
                 )}
               </div>
