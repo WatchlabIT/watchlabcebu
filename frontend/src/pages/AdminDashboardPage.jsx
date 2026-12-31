@@ -4246,17 +4246,11 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   className="admin-btn admin-btn-secondary"
-                  onClick={() =>
-                    navigate('/admin/preview-maintenance', {
-                      state: {
-                        draftMaintenance: maintenanceForm,
-                        draftAbout: aboutForm
-                      }
-                    })
-                  }
+                  title="Open the live website while bypassing maintenance mode and launch lock (admins only)"
+                  onClick={() => navigate('/')}
                 >
                   <Eye size={16} aria-hidden="true" />
-                  <span>Preview maintenance page</span>
+                  <span>Preview live website</span>
                 </button>
                 <button type="submit" disabled={savingMaintenance} className="admin-btn admin-btn-primary">
                   {savingMaintenance ? 'Saving...' : 'Save maintenance settings'}

@@ -190,8 +190,12 @@ function AppLayout() {
           {maintenanceActive
             ? 'Maintenance mode is ON — only signed-in admins can browse the site right now. '
             : 'Pre-launch lock is ON — visitors see the countdown until launch. '}
-          <Link to="/admin/dashboard" style={{ color: '#92400E', textDecoration: 'underline' }}>
-            Manage in Admin
+          <Link
+            to="/admin/dashboard"
+            state={{ initialTab: maintenanceActive ? 'maintenance' : 'launch' }}
+            style={{ color: '#92400E', textDecoration: 'underline' }}
+          >
+            Back to Admin
           </Link>
         </div>
       )}
