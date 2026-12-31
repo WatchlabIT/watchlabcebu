@@ -50,6 +50,7 @@ export default function LaunchExperience({
   const [phase, setPhase] = useState('hidden'); // 'hidden' | 'countdown' | 'revealing'
   const revealTimerRef = useRef(null);
   const initRef = useRef(false);
+  const baseManilaSecRef = useRef(null);
 
   const sessionKey = `wl_launch_seen_${launch?.launch_at || DEFAULT_LAUNCH_ISO}`;
 
@@ -107,17 +108,32 @@ export default function LaunchExperience({
     }
   }, [enabled, forcePreview, launchMs, mode, launch?.show_opening_effect, sessionKey]);
 
-  // Live 1-second tick during countdown; transitions smoothly into opening reveal at 00:00:00
+  // Wall-clock aligned 1-second tick so digital countdown & analog hands tick together in sync
   useEffect(() => {
     if (phase !== 'countdown') return;
-    const interval = setInterval(() => {
+    let timerId = null;
+    let cancelled = false;
+
+    const scheduleNextTick = () => {
       const current = getNowMs();
-      setNowMs(current);
-      if (current >= launchMs && !forcePreview) {
-        setPhase('revealing');
-      }
-    }, 1000);
-    return () => clearInterval(interval);
+      const delayMs = Math.max(25, 1000 - (current % 1000) + 12);
+      timerId = setTimeout(() => {
+        if (cancelled) return;
+        const nextNow = getNowMs();
+        setNowMs(nextNow);
+        if (nextNow >= launchMs && !forcePreview) {
+          setPhase('revealing');
+          return;
+        }
+        scheduleNextTick();
+      }, delayMs);
+    };
+
+    scheduleNextTick();
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
   }, [phase, launchMs, forcePreview]);
 
   // Auto-finish the opening reveal animation
@@ -155,9 +171,23 @@ export default function LaunchExperience({
     launch?.subtitle ||
     'Our curated showroom is almost here. Authentic timepieces, selected for everyday wear in Cebu.';
 
-  const secDeg = (seconds / 60) * 360;
-  const minDeg = ((minutes + seconds / 60) / 60) * 360;
-  const hourDeg = (((hours % 12) + minutes / 60) / 12) * 360;
+  // True Cebu (UTC+8) analog clock synced to server_time with monotonic clockwise rotation
+  // (prevents 354deg backward snap at :00 and keeps analog hands & countdown ticks in lockstep)
+  const currentManilaSec = Math.floor(nowMs / 1000) + 8 * 3600;
+  if (baseManilaSecRef.current === null) {
+    baseManilaSecRef.current = currentManilaSec;
+  }
+  const baseManilaSec = baseManilaSecRef.current;
+  const elapsedSec = Math.max(0, currentManilaSec - baseManilaSec);
+  const baseDaySec = ((baseManilaSec % 86400) + 86400) % 86400;
+  const baseSec = baseDaySec % 60;
+  const baseMin = (baseDaySec / 60) % 60;
+  const baseHour = (baseDaySec / 3600) % 12;
+
+  const secDeg = (baseSec + elapsedSec) * 6;
+  const minDeg = (baseMin + elapsedSec / 60) * 6;
+  const hourDeg = (baseHour + elapsedSec / 3600) * 30;
+  const nextTwelve = (deg) => deg + ((360 - (deg % 360)) % 360);
 
   const isRevealing = phase === 'revealing';
 
@@ -203,15 +233,15 @@ export default function LaunchExperience({
               {/* Hands */}
               <div
                 className="wl-hand wl-hand-hour"
-                style={{ transform: `translateX(-50%) rotate(${isRevealing ? 0 : hourDeg}deg)` }}
+                style={{ transform: `translateX(-50%) rotate(${isRevealing ? nextTwelve(hourDeg) : hourDeg}deg)` }}
               />
               <div
                 className="wl-hand wl-hand-minute"
-                style={{ transform: `translateX(-50%) rotate(${isRevealing ? 0 : minDeg}deg)` }}
+                style={{ transform: `translateX(-50%) rotate(${isRevealing ? nextTwelve(minDeg) : minDeg}deg)` }}
               />
               <div
                 className="wl-hand wl-hand-second"
-                style={{ transform: `translateX(-50%) rotate(${isRevealing ? 360 : secDeg}deg)` }}
+                style={{ transform: `translateX(-50%) rotate(${isRevealing ? nextTwelve(secDeg) : secDeg}deg)` }}
               />
               <div className="wl-hand-cap" />
             </div>
@@ -411,7 +441,8 @@ export default function LaunchExperience({
           left: 50%;
           transform-origin: bottom center;
           border-radius: 4px;
-          transition: transform 0.65s cubic-bezier(0.34, 1.35, 0.64, 1);
+          transition: transform 0.25s linear;
+          will-change: transform;
         }
 
         .wl-hand-hour {
@@ -433,7 +464,7 @@ export default function LaunchExperience({
           height: 54px;
           background: #EF4444;
           z-index: 5;
-          transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+          transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
         .wl-dial-wrap.is-aligning .wl-hand {
