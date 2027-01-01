@@ -13,7 +13,7 @@ export default function WatchCard({ watch, viewMode, about = null }) {
   const isAvailable = watch.stock > 0;
   const isList = viewMode === 'list';
   const sale = getSaleInfo(watch);
-  const messengerUrl = getMessengerUrl(watch.name, watch.price, about);
+  const messengerUrl = getMessengerUrl(watch.name, sale.salePrice, about);
 
   useEffect(() => {
     return () => {

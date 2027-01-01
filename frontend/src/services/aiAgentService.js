@@ -3,8 +3,8 @@ import { formatPrice, getSaleInfo, isSafeExternalUrl } from '../utils/format';
 function formatWatchLine(w) {
   const sale = getSaleInfo(w);
   const priceText = sale.isOnSale
-    ? `${formatPrice(w.price)} (ON SALE, was ${formatPrice(sale.originalPrice)})`
-    : formatPrice(w.price);
+    ? `${formatPrice(sale.salePrice)} (ON SALE, was ${formatPrice(sale.originalPrice)})`
+    : formatPrice(sale.salePrice);
   const cond = w.condition ? ` (${w.condition})` : '';
   const stockNum = Number(w.stock);
   const stockText = Number.isFinite(stockNum) && stockNum > 0
@@ -102,15 +102,15 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
   }
 
   if (query.includes('cheap') || query.includes('affordable') || query.includes('budget') || query.includes('lowest') || query.includes('cheapest')) {
-    const sorted = [...watches].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    const sorted = [...watches].sort((a, b) => getSaleInfo(a).salePrice - getSaleInfo(b).salePrice);
     if (sorted.length > 0) {
-      return `Here are our lowest-priced watches starting from ${formatPrice(sorted[0].price)}:\n\n` +
+      return `Here are our lowest-priced watches starting from ${formatPrice(getSaleInfo(sorted[0]).salePrice)}:\n\n` +
         sorted.slice(0, 4).map(formatWatchLine).join('\n');
     }
   }
 
   if (query.includes('expensive') || query.includes('premium') || query.includes('luxury') || query.includes('highest') || query.includes('most expensive') || query.includes('top')) {
-    const sorted = [...watches].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    const sorted = [...watches].sort((a, b) => getSaleInfo(b).salePrice - getSaleInfo(a).salePrice);
     if (sorted.length > 0) {
       return `Our highest-priced listings:\n\n` +
         sorted.slice(0, 4).map(formatWatchLine).join('\n');
@@ -191,9 +191,9 @@ function generateFallbackResponse(userMessage, watches = [], { brands = [], abou
   }
 
   if (query.includes('price') || query.includes('cost') || query.includes('how much') || query.includes('peso') || query.includes('₱')) {
-    const sorted = [...watches].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    const sorted = [...watches].sort((a, b) => getSaleInfo(a).salePrice - getSaleInfo(b).salePrice);
     if (sorted.length > 0) {
-      return `Our listed watches range from **${formatPrice(sorted[0].price)}** to **${formatPrice(sorted[sorted.length - 1].price)}**:\n\n` +
+      return `Our listed watches range from **${formatPrice(getSaleInfo(sorted[0]).salePrice)}** to **${formatPrice(getSaleInfo(sorted[sorted.length - 1]).salePrice)}**:\n\n` +
         sorted.slice(0, 4).map(formatWatchLine).join('\n');
     }
   }

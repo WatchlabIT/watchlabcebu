@@ -501,11 +501,11 @@ export default function HomePage() {
                               {(() => {
                                 const heroSale = getSaleInfo(currentHero);
                                 return (
-                                  <div className="sale-price-wrap" style={{ marginTop: '4px', fontSize: '1.25rem', gap: '8px' }}>
+                                  <div className="sale-price-wrap" style={{ marginTop: '4px', fontSize: '1.25rem', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                                     {heroSale.isOnSale && (
                                       <span
                                         style={{
-                                          color: 'rgba(255, 255, 255, 0.65)',
+                                          color: 'rgba(255, 255, 255, 0.68)',
                                           textDecoration: 'line-through',
                                           fontSize: '0.94rem',
                                           fontWeight: 500
@@ -521,8 +521,20 @@ export default function HomePage() {
                                         textShadow: '0 2px 8px rgba(0, 0, 0, 0.55)'
                                       }}
                                     >
-                                      {formatPrice(currentHero.price)}
+                                      {formatPrice(heroSale.salePrice)}
                                     </span>
+                                    {heroSale.isOnSale && (
+                                      <span
+                                        className="badge-sale"
+                                        style={{
+                                          fontSize: '0.68rem',
+                                          padding: '2px 8px',
+                                          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)'
+                                        }}
+                                      >
+                                        {heroSale.label && heroSale.label !== 'SALE' ? `${heroSale.label} ` : ''}-{heroSale.discountPercent}%
+                                      </span>
+                                    )}
                                   </div>
                                 );
                               })()}

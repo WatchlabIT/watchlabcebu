@@ -1644,33 +1644,12 @@ export default function AdminDashboardPage() {
     setDiscountSuccess(null);
   };
 
-  const handleToggleDiscountSetEnabled = (targetId) => {
-    setDiscountSets((prev) => prev.map((s) => (
-      s.id === targetId ? { ...s, enabled: !s.enabled } : s
-    )));
-    setDiscountDirty(true);
-    setDiscountError(null);
-    setDiscountSuccess(null);
-  };
-
-  const handleUseOnlyDiscountSet = (targetId) => {
-    setDiscountSets((prev) => prev.map((s) => ({
-      ...s,
-      enabled: s.id === targetId
-    })));
-    setSelectedDiscountSetId(targetId);
-    setDiscountDirty(true);
-    setDiscountError(null);
-    setDiscountSuccess(null);
-  };
-
-  const handleSaveBulkDiscount = async (e) => {
-    e.preventDefault();
+  const persistBulkDiscountSets = async (setsToSave, activeIdToSave, customSuccessMsg = null) => {
     setSavingDiscount(true);
     setDiscountError(null);
     setDiscountSuccess(null);
     try {
-      const payloadSets = discountSets.map((s) => ({
+      const payloadSets = setsToSave.map((s) => ({
         id: s.id,
         name: s.name,
         enabled: s.enabled === true,
@@ -1686,7 +1665,7 @@ export default function AdminDashboardPage() {
         end_at: s.schedule_enabled ? fromDateTimeLocalValue(s.end_at) : ''
       }));
       const res = await updateBulkDiscountSettings({
-        active_set_id: selectedDiscountSetId,
+        active_set_id: activeIdToSave,
         sets: payloadSets
       });
       if (res && res.bulk_discount) {
@@ -1704,15 +1683,61 @@ export default function AdminDashboardPage() {
       await loadData({ silent: true });
       const activeCount = payloadSets.filter((s) => s.enabled).length;
       setDiscountSuccess(
-        activeCount > 0
+        customSuccessMsg ||
+        (activeCount > 0
           ? `Saved ${payloadSets.length} discount set${payloadSets.length === 1 ? '' : 's'} (${activeCount} enabled) and synced across your storefront!`
-          : `Saved ${payloadSets.length} discount set${payloadSets.length === 1 ? '' : 's'}. All discounts are currently OFF.`
+          : `Saved ${payloadSets.length} discount set${payloadSets.length === 1 ? '' : 's'}. All discounts are currently OFF.`)
       );
+      return true;
     } catch (err) {
       setDiscountError(err.message || 'Failed to save bulk discount settings.');
+      return false;
     } finally {
       setSavingDiscount(false);
     }
+  };
+
+  const handleToggleDiscountSetEnabled = async (targetId) => {
+    if (savingDiscount) return;
+    const target = discountSets.find((s) => s.id === targetId);
+    if (!target) return;
+    const nextEnabled = !target.enabled;
+    const nextSets = discountSets.map((s) => (
+      s.id === targetId ? { ...s, enabled: nextEnabled } : s
+    ));
+    const ok = await persistBulkDiscountSets(
+      nextSets,
+      selectedDiscountSetId,
+      nextEnabled
+        ? `"${target.name}" turned ON and synced across your storefront!`
+        : `"${target.name}" turned OFF and synced across your storefront.`
+    );
+    if (!ok) {
+      setSelectedDiscountSetId(targetId);
+    }
+  };
+
+  const handleUseOnlyDiscountSet = async (targetId) => {
+    if (savingDiscount) return;
+    const target = discountSets.find((s) => s.id === targetId);
+    if (!target) return;
+    const nextSets = discountSets.map((s) => ({
+      ...s,
+      enabled: s.id === targetId
+    }));
+    const ok = await persistBulkDiscountSets(
+      nextSets,
+      targetId,
+      `"${target.name}" is now the only active discount set across your storefront!`
+    );
+    if (!ok) {
+      setSelectedDiscountSetId(targetId);
+    }
+  };
+
+  const handleSaveBulkDiscount = async (e) => {
+    e.preventDefault();
+    await persistBulkDiscountSets(discountSets, selectedDiscountSetId);
   };
 
   const handleSaveLaunch = async (e) => {
@@ -4073,6 +4098,7 @@ export default function AdminDashboardPage() {
                           role="switch"
                           aria-checked={set.enabled}
                           aria-label={`Toggle ${set.name}`}
+                          disabled={savingDiscount}
                           className={`admin-switch ${set.enabled ? 'is-on' : ''}`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -4129,6 +4155,7 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"
+                      disabled={savingDiscount}
                       style={{ minHeight: '36px', padding: '6px 12px', fontSize: '0.82rem' }}
                       onClick={() => handleUseOnlyDiscountSet(discountForm.id)}
                     >

@@ -8,6 +8,7 @@ import {
 import WatchCard from '../components/WatchCard';
 import ScrollReveal from '../components/ScrollReveal';
 import { fetchWatches, fetchManagedBrands, fetchAboutSettings } from '../utils/api';
+import { getSaleInfo } from '../utils/format';
 
 export default function CollectionPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -243,17 +244,17 @@ export default function CollectionPage() {
       }
     }
 
-    // 6. Price Range Filter
+    // 6. Price Range Filter (uses active sale/bulk discount price)
     if (minPriceParam) {
       const minP = Number(minPriceParam);
       if (!isNaN(minP)) {
-        result = result.filter(w => Number(w.price || 0) >= minP);
+        result = result.filter(w => getSaleInfo(w).salePrice >= minP);
       }
     }
     if (maxPriceParam) {
       const maxP = Number(maxPriceParam);
       if (!isNaN(maxP)) {
-        result = result.filter(w => Number(w.price || 0) <= maxP);
+        result = result.filter(w => getSaleInfo(w).salePrice <= maxP);
       }
     }
 
@@ -261,9 +262,9 @@ export default function CollectionPage() {
     if (selectedSort === 'newest') {
       result.sort((a, b) => Number(b.id || 0) - Number(a.id || 0) || new Date(b.created_at || 0) - new Date(a.created_at || 0));
     } else if (selectedSort === 'price_asc') {
-      result.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      result.sort((a, b) => getSaleInfo(a).salePrice - getSaleInfo(b).salePrice);
     } else if (selectedSort === 'price_desc') {
-      result.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+      result.sort((a, b) => getSaleInfo(b).salePrice - getSaleInfo(a).salePrice);
     } else if (selectedSort === 'name_asc') {
       result.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     }

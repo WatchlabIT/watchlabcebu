@@ -102,9 +102,9 @@ export default function WatchDetailPage() {
   }
 
   const isAvailable = watch.stock > 0;
-  const whatsappUrl = getWhatsAppUrl(watch.name, watch.price, about);
-  const messengerUrl = getMessengerUrl(watch.name, watch.price, about);
   const sale = getSaleInfo(watch);
+  const whatsappUrl = getWhatsAppUrl(watch.name, sale.salePrice, about);
+  const messengerUrl = getMessengerUrl(watch.name, sale.salePrice, about);
 
   return (
     <div className="page-fade-in" style={{ padding: '40px 0 80px' }}>
@@ -285,7 +285,7 @@ export default function WatchDetailPage() {
                   color: 'var(--maroon-primary)',
                   lineHeight: 1.1
                 }}>
-                  {formatPrice(watch.price)}
+                  {formatPrice(sale.salePrice)}
                 </span>
               </div>
             </div>

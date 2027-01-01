@@ -753,8 +753,12 @@ export default function FloatingAiAgent() {
                                       {formatPrice(cardSale.originalPrice)}
                                     </span>
                                   )}
-                                  <span className="price-sale">{formatPrice(w.price)}</span>
-                                  {cardSale.isOnSale && <span className="badge-sale" style={{ fontSize: '0.58rem', padding: '1px 5px' }}>SALE</span>}
+                                  <span className="price-sale">{formatPrice(cardSale.salePrice)}</span>
+                                  {cardSale.isOnSale && (
+                                    <span className="badge-sale" style={{ fontSize: '0.58rem', padding: '1px 5px' }}>
+                                      {cardSale.label && cardSale.label !== 'SALE' ? cardSale.label : 'SALE'}
+                                    </span>
+                                  )}
                                 </div>
                               );
                             })()}
@@ -782,8 +786,9 @@ export default function FloatingAiAgent() {
                               View <ChevronRight size={12} />
                             </button>
                             {(() => {
-                              const waUrl = getWhatsAppUrl(w.name, w.price, about);
-                              const fallbackUrl = waUrl || getMessengerUrl(w.name, w.price, about);
+                              const effectivePrice = getSaleInfo(w).salePrice;
+                              const waUrl = getWhatsAppUrl(w.name, effectivePrice, about);
+                              const fallbackUrl = waUrl || getMessengerUrl(w.name, effectivePrice, about);
                               if (!fallbackUrl) return null;
                               return (
                                 <a

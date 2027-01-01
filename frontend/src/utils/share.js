@@ -11,7 +11,8 @@ export function getWatchShareTitle(watch) {
   const fullName = brand && !name.toLowerCase().startsWith(brand.toLowerCase())
     ? `${brand} ${name}`
     : name;
-  return `${fullName} — ${formatPrice(watch?.price)}`;
+  const sale = getSaleInfo(watch);
+  return `${fullName} — ${formatPrice(sale.salePrice)}`;
 }
 
 export async function copyTextToClipboard(text) {
